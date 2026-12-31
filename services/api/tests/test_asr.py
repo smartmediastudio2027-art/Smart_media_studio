@@ -36,3 +36,25 @@ def test_parser_limits_segment_text_and_count():
     assert len(segments) == 500
     assert all(len(item["text"]) == 4000 for item in segments)
     assert len(transcript) <= 30000
+
+
+def test_whisper_cpp_json_accepts_actual_cli_shape_with_offsets():
+    transcript, segments = parse_whisper_json({
+        "transcription": [
+            {
+                "timestamps": {"from": "00:00:00,000", "to": "00:00:01,250"},
+                "offsets": {"from": 0, "to": 125},
+                "text": "سلام",
+            }
+        ],
+        "result": {"language": "fa"},
+    })
+    assert transcript == "سلام"
+    assert segments[0]["start_seconds"] == 0.0
+    assert segments[0]["end_seconds"] == 1.25
+
+
+def test_parser_ignores_non_object_payload():
+    import pytest
+    with pytest.raises(ValueError):
+        parse_whisper_json([])
