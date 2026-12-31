@@ -14,7 +14,7 @@ def _completed_job(client, email, key):
     project = client.post("/api/v1/projects", headers=headers, json={"name": "هزینه آزمایشی"}).json()
     response = client.post("/api/v1/generation-jobs", headers=headers, json={
         "project_id": project["id"],
-        "modality": "image",
+        "modality": "text",
         "prompt": "آزمون ثبت هزینه",
         "language": "fa",
     })
