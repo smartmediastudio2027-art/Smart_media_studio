@@ -67,13 +67,19 @@ def test_parser_rejects_non_object_payload():
 def _settings(model_path: Path, **overrides):
     values = {
         "asr_enabled": True,
-        "asr_binary_path": "/usr/bin/whisper-cli",
+        "asr_binary_path": "whisper-cli",
         "asr_model_path": str(model_path),
         "asr_timeout_seconds": 30,
         "asr_max_duration_seconds": 60,
     }
     values.update(overrides)
     return SimpleNamespace(**values)
+
+
+def _install_fake_binary(tmp_path, monkeypatch):
+    binary = tmp_path / "whisper-cli"
+    binary.write_text("test executable", encoding="utf-8")
+    monkeypatch.setattr(asr.shutil, "which", lambda _: str(binary))
 
 
 def test_local_transcription_pipeline_uses_persian_and_returns_segments(tmp_path, monkeypatch):
@@ -83,7 +89,7 @@ def test_local_transcription_pipeline_uses_persian_and_returns_segments(tmp_path
     model.write_bytes(b"model")
     calls = []
 
-    monkeypatch.setattr(asr.shutil, "which", lambda _: "/usr/bin/whisper-cli")
+    _install_fake_binary(tmp_path, monkeypatch)
 
     async def fake_run(*args, timeout):
         calls.append((args, timeout))
@@ -119,7 +125,7 @@ def test_local_transcription_rejects_overlong_audio_before_conversion(tmp_path, 
     model = tmp_path / "model.bin"
     model.write_bytes(b"model")
     calls = []
-    monkeypatch.setattr(asr.shutil, "which", lambda _: "/usr/bin/whisper-cli")
+    _install_fake_binary(tmp_path, monkeypatch)
 
     async def fake_run(*args, timeout):
         calls.append(args)
@@ -135,7 +141,7 @@ def test_local_transcription_rejects_overlong_audio_before_conversion(tmp_path, 
 def test_local_transcription_fails_closed_when_model_missing(tmp_path, monkeypatch):
     source = tmp_path / "owned-audio.wav"
     source.write_bytes(b"fake audio")
-    monkeypatch.setattr(asr.shutil, "which", lambda _: "/usr/bin/whisper-cli")
+    _install_fake_binary(tmp_path, monkeypatch)
     with pytest.raises(asr.ASRNotConfiguredError, match="مدل فارسی"):
         asyncio.run(asr.transcribe_persian_audio(
             source, _settings(tmp_path / "missing-model.bin")
