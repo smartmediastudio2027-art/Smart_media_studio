@@ -546,6 +546,20 @@ def test_media_storage_usage_is_private_to_owner(client, monkeypatch, tmp_path):
     assert other_usage.json()["used_bytes"] == 0
 
 
+
+def test_audio_transcription_fails_closed_without_media_moderation(client, monkeypatch):
+    from app import content_safety
+
+    monkeypatch.setattr(content_safety, "NON_TEXT_MODERATION_READY", False)
+    token = register_and_login(client, "speech-media-safety@example.com")
+    response = client.post(
+        "/api/v1/quality/speech/assets/not-an-asset/transcribe",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 503
+    assert "کنترل ایمنی رسانه" in response.json()["detail"]
+
+
 def test_video_subtitle_render_fails_closed_without_media_moderation(client, monkeypatch):
     from app import content_safety
 
