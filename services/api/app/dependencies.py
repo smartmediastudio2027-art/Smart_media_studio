@@ -22,9 +22,14 @@ def get_current_user(
     if credentials is None or len(settings.jwt_secret_key) < 32:
         raise unauthorized
     try:
-        payload = jwt.decode(credentials.credentials, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+        payload = jwt.decode(
+            credentials.credentials,
+            settings.jwt_secret_key,
+            algorithms=["HS256"],
+            options={"require": ["sub", "iat", "exp"]},
+        )
         subject = payload.get("sub")
-        if not isinstance(subject, str):
+        if not isinstance(subject, str) or not subject.strip():
             raise unauthorized
     except jwt.PyJWTError:
         raise unauthorized
