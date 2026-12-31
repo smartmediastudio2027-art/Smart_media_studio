@@ -14,6 +14,7 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from app.db import SessionLocal
+from app.content_safety import inspect_text
 from app.config import settings
 from app.budget import release_reservation, reserve_max_cost
 from app.job_queue import claim_next_job, finish_job, recover_expired_jobs, renew_lease, retry_job
@@ -149,6 +150,13 @@ async def process_one_job() -> bool:
             output_format=job.output_format,
         )
 
+    safety = inspect_text(request.prompt)
+    if not safety.allowed:
+        with SessionLocal() as db:
+            finish_job(db, job_id, WORKER_ID, succeeded=False, error=safety.reason or "Blocked by content safety policy.")
+        logger.warning("Generation job %s blocked by content safety gate (%s)", job_id, safety.category)
+        return True
+
     heartbeat_stop = asyncio.Event()
     lease_lost = asyncio.Event()
     heartbeat_task = asyncio.create_task(_lease_heartbeat(job_id, heartbeat_stop, lease_lost))
@@ -224,6 +232,19 @@ async def process_one_job() -> bool:
         with SessionLocal() as db:
             output_asset_id = None
             if result.output_text is not None:
+                output_safety = inspect_text(result.output_text)
+                if not output_safety.allowed:
+                    finish_job(
+                        db, job_id, WORKER_ID, succeeded=False,
+                        error=output_safety.reason or "Generated output blocked by content safety policy.",
+                        provider_id=result.provider_id,
+                        provider_job_id=result.provider_job_id,
+                        usage_cost_microusd=result.cost_microusd,
+                        usage_quantity=result.usage_quantity,
+                        usage_unit=result.usage_unit,
+                    )
+                    logger.warning("Generated output for job %s blocked by content safety gate (%s)", job_id, output_safety.category)
+                    return True
                 if request.modality == "text":
                     qc_report = validate_generated_text(result.output_text, request.language)
                     if not qc_report["passed"]:
