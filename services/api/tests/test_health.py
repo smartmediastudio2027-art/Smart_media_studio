@@ -536,3 +536,17 @@ def test_media_storage_usage_is_private_to_owner(client, monkeypatch, tmp_path):
     assert own_usage.json()["used_bytes"] == len(payload)
     assert other_usage.status_code == 200
     assert other_usage.json()["used_bytes"] == 0
+
+
+def test_video_subtitle_render_fails_closed_without_media_moderation(client, monkeypatch):
+    from app import content_safety
+
+    monkeypatch.setattr(content_safety, "NON_TEXT_MODERATION_READY", False)
+    token = register_and_login(client, "media-render-safety@example.com")
+    response = client.post(
+        "/api/v1/media/not-an-asset/burn-subtitles",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"cues": [{"start_seconds": 0, "end_seconds": 1, "text": "آزمایش"}]},
+    )
+    assert response.status_code == 503
+    assert "کنترل ایمنی رسانه" in response.json()["detail"]
