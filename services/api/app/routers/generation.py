@@ -1,7 +1,4 @@
-"""Authenticated, idempotent and rate-limited generation request intake.
-
-Jobs remain queued until an eligible, enabled provider adapter is registered; the durable worker safely idles otherwise.
-"""
+"""Authenticated, idempotent and rate-limited generation request intake."""
 import hashlib
 import json
 
@@ -13,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.content_safety import inspect_generation_request
 from app.dependencies import get_current_user
-from app.models import GenerationJob, Project, User
+from app.models import GenerationJob, Project, ProviderAttemptEvent, User
 from app.rate_limit import enforce_rate_limit
 from app.schemas import GenerationJobCreate, GenerationJobPublic
 
@@ -33,9 +30,7 @@ def create_generation_job(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> GenerationJob:
-    # Fail closed if Redis cannot enforce the per-user submission limit.
     enforce_rate_limit(request, "generation-submit", user.id, 10, 60)
-
     safety = inspect_generation_request(payload.modality, payload.prompt)
     if not safety.allowed:
         status_code = 503 if safety.category == "media_moderation_unavailable" else 422
@@ -89,7 +84,6 @@ def list_generation_jobs(user: User = Depends(get_current_user), db: Session = D
     ))
 
 
-
 @router.get("/summary")
 def get_generation_job_summary(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     """Return owner-scoped durable queue counts without exposing prompts or job identifiers."""
@@ -109,12 +103,8 @@ def get_generation_job_summary(user: User = Depends(get_current_user), db: Sessi
         )
     ).all()
     failure_categories = {
-        "provider_unavailable": 0,
-        "provider_rejected": 0,
-        "lease_expired": 0,
-        "safety_blocked": 0,
-        "quality_check": 0,
-        "other": 0,
+        "provider_unavailable": 0, "provider_rejected": 0, "lease_expired": 0,
+        "safety_blocked": 0, "quality_check": 0, "other": 0,
     }
     for raw_error in failed_errors:
         error = (raw_error or "").casefold()
@@ -132,18 +122,54 @@ def get_generation_job_summary(user: User = Depends(get_current_user), db: Sessi
             category = "other"
         failure_categories[category] += 1
 
-    retrying = db.scalar(
-        select(func.count(GenerationJob.id)).where(
-            GenerationJob.owner_id == user.id,
-            GenerationJob.status == "queued",
-            GenerationJob.attempts > 0,
-        )
-    ) or 0
+    retrying = db.scalar(select(func.count(GenerationJob.id)).where(
+        GenerationJob.owner_id == user.id,
+        GenerationJob.status == "queued",
+        GenerationJob.attempts > 0,
+    )) or 0
     return {
         "total": sum(counts.values()),
         "by_status": counts,
         "retrying": int(retrying),
         "failure_categories": failure_categories,
+    }
+
+
+@router.get("/{job_id}/provider-events")
+def get_generation_job_provider_events(
+    job_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Return minimal provider-attempt telemetry only to the owning user."""
+    job = db.scalar(select(GenerationJob).where(
+        GenerationJob.id == job_id,
+        GenerationJob.owner_id == user.id,
+    ))
+    if job is None:
+        raise HTTPException(status_code=404, detail="درخواست تولید پیدا نشد.")
+    events = db.scalars(
+        select(ProviderAttemptEvent)
+        .where(
+            ProviderAttemptEvent.generation_job_id == job_id,
+            ProviderAttemptEvent.owner_id == user.id,
+        )
+        .order_by(ProviderAttemptEvent.created_at.asc())
+        .limit(100)
+    ).all()
+    return {
+        "job_id": job_id,
+        "events": [
+            {
+                "provider_id": event.provider_id,
+                "event_type": event.event_type,
+                "attempt_number": event.attempt_number,
+                "duration_ms": event.duration_ms,
+                "error_type": event.error_type,
+                "created_at": event.created_at.isoformat(),
+            }
+            for event in events
+        ],
     }
 
 

@@ -18,7 +18,7 @@ from app.content_safety import inspect_generation_request, inspect_text
 from app.config import settings
 from app.budget import release_reservation, reserve_max_cost
 from app.job_queue import claim_next_job, finish_job, recover_expired_jobs, renew_lease, retry_job
-from app.models import GenerationJob, MediaAsset
+from app.models import GenerationJob, MediaAsset, ProviderAttemptEvent
 from app.storage_quota import enforce_storage_quota
 from app.storage_maintenance import cleanup_media_storage
 from app.quality_control import validate_generated_text
@@ -40,6 +40,7 @@ MAX_ATTEMPTS = max(1, int(os.getenv("WORKER_MAX_ATTEMPTS", "3")))
 MEDIA_CLEANUP_INTERVAL_SECONDS = max(3600, int(os.getenv("MEDIA_CLEANUP_INTERVAL_SECONDS", "86400")))
 MEDIA_CLEANUP_GRACE_SECONDS = max(3600, int(os.getenv("MEDIA_CLEANUP_GRACE_SECONDS", "86400")))
 
+
 def _worker_slot_count(*, ollama_enabled: bool, configured: str | None = None) -> int:
     """Keep local small-model inference serialized; cap general workers at five."""
     if ollama_enabled:
@@ -48,14 +49,41 @@ def _worker_slot_count(*, ollama_enabled: bool, configured: str | None = None) -
     return min(5, max(1, int(raw)))
 
 
-# Local 1.5B inference is deliberately serialized: do not claim several
-# database jobs only to leave them waiting behind a one-slot model semaphore.
 WORKER_CONCURRENCY = _worker_slot_count(ollama_enabled=settings.ollama_enabled)
 orchestrator = GenerationOrchestrator(
     provider_registry,
     max_concurrent_jobs=WORKER_CONCURRENCY,
     provider_timeout_seconds=settings.ollama_timeout_seconds if settings.ollama_enabled else 90.0,
 )
+
+
+def _persist_provider_event(job_id: str, owner_id: str, event: dict) -> None:
+    """Persist only bounded identifiers and exception class, never prompt or raw error text."""
+    allowed_types = {"attempt_started", "succeeded", "transient_failure", "outcome_unknown", "budget_denied"}
+    event_type = event.get("event_type")
+    provider_id = event.get("provider_id")
+    attempt_number = event.get("attempt_number")
+    if event_type not in allowed_types or not isinstance(provider_id, str) or not provider_id:
+        return
+    if not isinstance(attempt_number, int) or isinstance(attempt_number, bool) or attempt_number < 1:
+        return
+    duration_ms = event.get("duration_ms")
+    if duration_ms is not None and (not isinstance(duration_ms, int) or isinstance(duration_ms, bool) or duration_ms < 0):
+        duration_ms = None
+    error_type = event.get("error_type")
+    if not isinstance(error_type, str) or not error_type.isidentifier():
+        error_type = None
+    with SessionLocal() as db:
+        db.add(ProviderAttemptEvent(
+            generation_job_id=job_id,
+            owner_id=owner_id,
+            provider_id=provider_id[:80],
+            event_type=event_type,
+            attempt_number=attempt_number,
+            duration_ms=duration_ms,
+            error_type=error_type[:80] if error_type else None,
+        ))
+        db.commit()
 
 
 def _persist_text_output(db, owner_id: str, job_id: str, output_text: str) -> tuple[MediaAsset, Path]:
@@ -67,8 +95,6 @@ def _persist_text_output(db, owner_id: str, job_id: str, output_text: str) -> tu
     stored_name = f"{uuid4().hex}.txt"
     output_path = media_root / stored_name
     temporary_path = media_root / f".{stored_name}.part"
-    # Reserve capacity under the owner's row lock before creating the file.
-    # The caller keeps this DB transaction open through the job completion commit.
     enforce_storage_quota(db, owner_id, len(encoded))
     try:
         temporary_path.write_bytes(encoded)
@@ -181,14 +207,19 @@ async def process_one_job() -> bool:
         async def release_callback(provider_id: str) -> None:
             await asyncio.to_thread(_release, provider_id)
 
+        async def event_callback(event: dict) -> None:
+            try:
+                await asyncio.to_thread(_persist_provider_event, job_id, job_owner_id, event)
+            except Exception:
+                logger.exception("Could not persist provider telemetry for job %s", job_id)
+
         result = await orchestrator.submit(
             request,
             reserve_budget=reserve_callback,
             release_budget=release_callback,
+            event_callback=event_callback,
         )
     except ProviderOutcomeUnknownError as exc:
-        # A provider may have accepted the request. Never retry or fail over
-        # automatically because that could create duplicate paid work.
         if lease_lost.is_set():
             return True
         with SessionLocal() as db:
@@ -210,7 +241,6 @@ async def process_one_job() -> bool:
         logger.warning("Provider temporarily unavailable for job %s", job_id)
         return True
     except asyncio.CancelledError:
-        # Leave the lease intact; recovery will safely requeue it after expiry.
         raise
     except Exception as exc:
         if lease_lost.is_set():
@@ -219,7 +249,6 @@ async def process_one_job() -> bool:
             retry_job(db, job_id, WORKER_ID, max_attempts=MAX_ATTEMPTS, error=f"Unexpected worker error: {type(exc).__name__}")
         logger.exception("Unexpected worker error for job %s", job_id)
         return True
-
     finally:
         heartbeat_stop.set()
         await heartbeat_task
@@ -248,9 +277,7 @@ async def process_one_job() -> bool:
                 if request.modality == "text":
                     qc_report = validate_generated_text(result.output_text, request.language)
                     if not qc_report["passed"]:
-                        failed_checks = ", ".join(
-                            item["code"] for item in qc_report["checks"] if not item["passed"]
-                        )
+                        failed_checks = ", ".join(item["code"] for item in qc_report["checks"] if not item["passed"])
                         finish_job(
                             db, job_id, WORKER_ID, succeeded=False,
                             error=f"Output rejected by automatic quality gate: {failed_checks}",
@@ -287,7 +314,6 @@ async def process_one_job() -> bool:
             output_path.unlink(missing_ok=True)
         raise
     return True
-
 
 
 def _run_media_cleanup() -> dict[str, int]:

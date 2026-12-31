@@ -17,6 +17,19 @@ class Circuit:
     opened_until: float = 0.0
 
 
+async def _emit_event(callback, event: dict) -> None:
+    """Best-effort telemetry must never change generation or failover decisions."""
+    if callback is None:
+        return
+    try:
+        result = callback(event)
+        if inspect.isawaitable(result):
+            await result
+    except Exception:
+        # The worker logs persistence failures; generation must remain safe and bounded.
+        return
+
+
 class GenerationOrchestrator:
     def __init__(
         self,
@@ -60,7 +73,7 @@ class GenerationOrchestrator:
         if circuit.failures >= self.failure_threshold:
             circuit.opened_until = time.monotonic() + self.cooldown_seconds
 
-    async def submit(self, request: GenerationRequest, *, reserve_budget=None, release_budget=None) -> GenerationResult:
+    async def submit(self, request: GenerationRequest, *, reserve_budget=None, release_budget=None, event_callback=None) -> GenerationResult:
         async with self._semaphore:
             primary = self._rotated_candidates(request.modality, request.language, "primary")
             standby = self._rotated_candidates(request.modality, request.language, "standby")
@@ -72,6 +85,7 @@ class GenerationOrchestrator:
                 if provider_id in attempted or not self._available(provider_id):
                     continue
                 attempted.add(provider_id)
+                attempt_number = len(attempted)
                 reserved = False
                 try:
                     if provider.descriptor.pricing_model != "free":
@@ -88,41 +102,71 @@ class GenerationOrchestrator:
                         except Exception as exc:
                             budget_denied = True
                             last_error = exc
+                            await _emit_event(event_callback, {
+                                "provider_id": provider_id, "event_type": "budget_denied",
+                                "attempt_number": attempt_number, "error_type": type(exc).__name__,
+                            })
                             continue
                         reserved = True
-                    result = await asyncio.wait_for(provider.submit(request), timeout=self.provider_timeout_seconds)
+
+                    started = time.monotonic()
+                    await _emit_event(event_callback, {
+                        "provider_id": provider_id, "event_type": "attempt_started",
+                        "attempt_number": attempt_number,
+                    })
+                    try:
+                        result = await asyncio.wait_for(provider.submit(request), timeout=self.provider_timeout_seconds)
+                    except TimeoutError as exc:
+                        duration_ms = max(0, int((time.monotonic() - started) * 1000))
+                        self._record_failure(provider_id)
+                        await _emit_event(event_callback, {
+                            "provider_id": provider_id, "event_type": "outcome_unknown",
+                            "attempt_number": attempt_number, "duration_ms": duration_ms,
+                            "error_type": type(exc).__name__,
+                        })
+                        raise ProviderOutcomeUnknownError(
+                            "Provider submission timed out; acceptance is unknown, so automatic failover is unsafe."
+                        ) from exc
+                    except (ProviderUnavailableError, ConnectionError) as exc:
+                        duration_ms = max(0, int((time.monotonic() - started) * 1000))
+                        self._record_failure(provider_id)
+                        await _emit_event(event_callback, {
+                            "provider_id": provider_id, "event_type": "transient_failure",
+                            "attempt_number": attempt_number, "duration_ms": duration_ms,
+                            "error_type": type(exc).__name__,
+                        })
+                        if reserved and release_budget is not None:
+                            await release_budget(provider_id)
+                        last_error = exc
+                        continue
+
+                    duration_ms = max(0, int((time.monotonic() - started) * 1000))
                     if result.provider_id != provider_id:
                         raise ProviderOutcomeUnknownError("Provider result identity mismatch; reservation retained for manual reconciliation.")
                     if provider.descriptor.pricing_model != "free" and result.cost_microusd is None:
-                        raise ProviderOutcomeUnknownError(
-                            "Paid provider completed without reporting actual cost; reservation retained for reconciliation."
-                        )
+                        raise ProviderOutcomeUnknownError("Paid provider completed without reporting actual cost; reservation retained for reconciliation.")
                     if provider.descriptor.pricing_model != "free" and result.cost_microusd > quote:
-                        raise ProviderOutcomeUnknownError(
-                            "Paid provider exceeded its reserved maximum; reservation retained for manual reconciliation."
-                        )
+                        raise ProviderOutcomeUnknownError("Paid provider exceeded its reserved maximum; reservation retained for manual reconciliation.")
                     if provider.descriptor.pricing_model == "free" and result.cost_microusd not in (None, 0):
-                        raise ProviderOutcomeUnknownError(
-                            "Provider marked free reported a positive charge; manual reconciliation required."
-                        )
+                        raise ProviderOutcomeUnknownError("Provider marked free reported a positive charge; manual reconciliation required.")
                     if result.status == "failed":
                         raise ProviderUnavailableError("Provider reported a failed generation.")
                     self._record_success(provider_id)
+                    await _emit_event(event_callback, {
+                        "provider_id": provider_id, "event_type": "succeeded",
+                        "attempt_number": attempt_number, "duration_ms": duration_ms,
+                    })
                     return result
                 except ProviderRejectedError:
                     if reserved and release_budget is not None:
                         await release_budget(provider_id)
                     raise
-                except TimeoutError as exc:
-                    self._record_failure(provider_id)
-                    raise ProviderOutcomeUnknownError(
-                        "Provider submission timed out; acceptance is unknown, so automatic failover is unsafe."
-                    ) from exc
-                except (ProviderUnavailableError, ConnectionError) as exc:
-                    if reserved and release_budget is not None:
-                        await release_budget(provider_id)
-                    self._record_failure(provider_id)
-                    last_error = exc
+                except ProviderOutcomeUnknownError as exc:
+                    await _emit_event(event_callback, {
+                        "provider_id": provider_id, "event_type": "outcome_unknown",
+                        "attempt_number": attempt_number, "error_type": type(exc).__name__,
+                    })
+                    raise
             if budget_denied and not isinstance(last_error, (ProviderUnavailableError, ConnectionError)):
                 raise ProviderRejectedError(f"Monthly budget denied paid dispatch: {last_error}")
             if last_error:

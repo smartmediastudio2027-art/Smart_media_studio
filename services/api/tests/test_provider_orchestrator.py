@@ -68,6 +68,7 @@ def test_orchestrator_rejects_nonpositive_concurrency():
     with pytest.raises(ValueError):
         GenerationOrchestrator(ProviderRegistry(), max_concurrent_jobs=0)
 
+
 def test_orchestrator_does_not_fail_over_when_submission_timeout_is_ambiguous():
     from app.providers.base import ProviderOutcomeUnknownError
 
@@ -105,8 +106,8 @@ def test_registry_blocks_paid_provider_by_default():
     registry = ProviderRegistry()
     paid = FakeProvider(
         ProviderDescriptor(
-            "paid-provider", "Paid provider", ("video",),
-            pricing_model="per_second", commercial_use_verified=True, enabled=True,
+            "paid-provider", "Paid provider", ("video",), pricing_model="per_second",
+            commercial_use_verified=True, enabled=True,
         )
     )
     with pytest.raises(ValueError, match="Paid providers are disabled"):
@@ -315,3 +316,73 @@ def test_registry_health_snapshot_only_calls_explicit_non_billable_probes():
     assert by_id["probe-unsupported"]["status"] == "not_supported"
     assert healthy.calls == 1
     assert unsupported.calls == 0
+
+
+def test_orchestrator_emits_safe_attempt_events_for_failover_and_success():
+    registry = ProviderRegistry()
+    primary = FakeProvider(ProviderDescriptor(
+        "event-primary", "Event primary", ("video",),
+        pricing_model="free", commercial_use_verified=True, enabled=True,
+    ), should_fail=True)
+    standby = FakeProvider(ProviderDescriptor(
+        "event-standby", "Event standby", ("video",),
+        pricing_model="free", commercial_use_verified=True, enabled=True, tier="standby",
+    ))
+    registry.register(primary)
+    registry.register(standby)
+    captured = []
+
+    async def collect(event):
+        captured.append(event)
+
+    result = asyncio.run(GenerationOrchestrator(registry).submit(
+        GenerationRequest("project-1", "video", "secret prompt must not be logged", "fa"),
+        event_callback=collect,
+    ))
+    assert result.provider_id == "event-standby"
+    assert [event["event_type"] for event in captured] == [
+        "attempt_started", "transient_failure", "attempt_started", "succeeded",
+    ]
+    assert [event["provider_id"] for event in captured] == [
+        "event-primary", "event-primary", "event-standby", "event-standby",
+    ]
+    assert all("prompt" not in event and "secret" not in str(event) for event in captured)
+
+
+def test_orchestrator_does_not_fail_over_when_timeout_outcome_is_unknown_and_records_it():
+    from app.providers.base import ProviderOutcomeUnknownError
+
+    @dataclass
+    class SlowProvider:
+        descriptor: ProviderDescriptor
+        calls: int = 0
+
+        async def submit(self, request):
+            self.calls += 1
+            await asyncio.sleep(0.05)
+            return GenerationResult(self.descriptor.provider_id, "slow-job", "succeeded")
+
+    registry = ProviderRegistry()
+    primary = SlowProvider(ProviderDescriptor(
+        "event-slow-primary", "Slow primary", ("video",),
+        pricing_model="free", commercial_use_verified=True, enabled=True,
+    ))
+    standby = FakeProvider(ProviderDescriptor(
+        "event-fast-standby", "Fast standby", ("video",),
+        pricing_model="free", commercial_use_verified=True, enabled=True, tier="standby",
+    ))
+    registry.register(primary)
+    registry.register(standby)
+    captured = []
+
+    async def collect(event):
+        captured.append(event)
+
+    with pytest.raises(ProviderOutcomeUnknownError):
+        asyncio.run(GenerationOrchestrator(registry, provider_timeout_seconds=0.005).submit(
+            GenerationRequest("project-1", "video", "test", "fa"),
+            event_callback=collect,
+        ))
+    assert primary.calls == 1
+    assert standby.calls == 0
+    assert [event["event_type"] for event in captured] == ["attempt_started", "outcome_unknown"]
