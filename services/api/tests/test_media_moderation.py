@@ -111,3 +111,32 @@ def test_invalid_threshold_and_limits_rejected(tmp_path):
         scan_media(media, "image", SafeClassifier(), threshold=1.0)
     with pytest.raises(ValueError):
         scan_media(media, "video", SafeClassifier(), max_frames=121)
+
+
+def test_rejects_unbounded_timeout_and_size_configuration(tmp_path):
+    media = tmp_path / "image.png"
+    media.write_bytes(b"image")
+    with pytest.raises(ValueError):
+        scan_media(media, "image", SafeClassifier(), timeout_seconds=91)
+    with pytest.raises(ValueError):
+        scan_media(media, "image", SafeClassifier(), max_bytes=50 * 1024 * 1024 + 1)
+
+
+def test_score_at_threshold_is_blocked(tmp_path, monkeypatch):
+    media = tmp_path / "image.png"
+    media.write_bytes(b"image")
+    monkeypatch.setattr("app.media_moderation._run", lambda *a, **k: None)
+    class ThresholdClassifier:
+        def predict_unsafe_score(self, image_path):
+            return 0.5
+    result = scan_media(media, "image", ThresholdClassifier(), threshold=0.5)
+    assert result["allowed"] is False
+    assert result["status"] == "blocked"
+
+
+def test_video_scan_fails_if_no_frames_are_extracted(tmp_path, monkeypatch):
+    media = tmp_path / "video.mp4"
+    media.write_bytes(b"video")
+    monkeypatch.setattr("app.media_moderation._run", lambda *a, **k: None)
+    with pytest.raises(MediaModerationError):
+        scan_media(media, "video", SafeClassifier())
