@@ -1,7 +1,4 @@
 from fastapi import HTTPException
-from fastapi.testclient import TestClient
-
-from app.models import GenerationJob
 from app.routers import generation as generation_routes
 from test_health import register_and_login
 
