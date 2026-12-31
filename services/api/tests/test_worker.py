@@ -22,7 +22,7 @@ def test_worker_preserves_queued_job_when_no_provider_is_registered(client, monk
         headers=headers,
         json={
             "project_id": project["id"],
-            "modality": "video",
+            "modality": "text",
             "prompt": "درخواست منتظر موتور",
             "language": "fa",
         },
