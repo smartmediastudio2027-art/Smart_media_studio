@@ -288,7 +288,7 @@ def test_burn_subtitles_creates_private_mp4_for_owner(client, monkeypatch, tmp_p
     monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
     monkeypatch.setattr(
         "app.routers.media.probe_media",
-        lambda path, modality: SimpleNamespace(duration_seconds=5.0),
+        lambda path, modality: SimpleNamespace(duration_seconds=5.0, width=None, height=None),
     )
 
     def fake_render(source, srt_path, output_path, timeout, max_output_bytes):
@@ -369,7 +369,7 @@ def test_burn_subtitles_rejects_malformed_rendered_output(client, monkeypatch, t
     def fake_probe(path, modality):
         nonlocal probe_calls
         probe_calls += 1
-        return SimpleNamespace(duration_seconds=5.0 if probe_calls == 1 else 1.0)
+        return SimpleNamespace(duration_seconds=5.0 if probe_calls == 1 else 1.0, width=None, height=None)
 
     def fake_render(source, srt_path, output_path, timeout, max_output_bytes):
         output_path.write_bytes(b"not-a-valid-video")
