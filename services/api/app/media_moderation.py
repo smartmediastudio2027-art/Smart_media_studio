@@ -103,7 +103,7 @@ def scan_media(
 
     maximum = max(scores)
     blocked = maximum >= threshold
-    return {
+    result = {
         "status": "blocked" if blocked else "screened_no_flag",
         "allowed": not blocked,
         "verified": False,
@@ -118,3 +118,7 @@ def scan_media(
             "A no-flag result is not a guarantee of safety or legal compliance.",
         ],
     }
+    model_fingerprint = getattr(classifier, "model_sha256", None)
+    if isinstance(model_fingerprint, str) and len(model_fingerprint) == 64:
+        result["model_sha256"] = model_fingerprint
+    return result
