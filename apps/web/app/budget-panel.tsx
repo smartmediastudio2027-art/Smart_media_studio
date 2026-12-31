@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import type { Locale } from "../lib/i18n/locales";
+import ReconciliationPanel from "./reconciliation-panel";
 
 type Budget = {
   currency: string;
@@ -93,5 +94,6 @@ export default function BudgetPanel({ locale }: { locale: Locale }) {
     </div>}
     <p className="budget-safety-note">{t.blocked}</p>
     {message && <p className="notice" role="status">{message}</p>}
+    <ReconciliationPanel locale={locale} />
   </section>;
 }
