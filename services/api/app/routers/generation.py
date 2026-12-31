@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.content_safety import inspect_text
 from app.dependencies import get_current_user
 from app.models import GenerationJob, Project, User
 from app.rate_limit import enforce_rate_limit
@@ -34,6 +35,10 @@ def create_generation_job(
 ) -> GenerationJob:
     # Fail closed if Redis cannot enforce the per-user submission limit.
     enforce_rate_limit(request, "generation-submit", user.id, 10, 60)
+
+    safety = inspect_text(payload.prompt)
+    if not safety.allowed:
+        raise HTTPException(status_code=422, detail=safety.reason or "درخواست با سیاست ایمنی سازگار نیست.")
 
     project = db.scalar(select(Project).where(Project.id == payload.project_id, Project.owner_id == user.id))
     if project is None:
