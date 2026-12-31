@@ -1,4 +1,14 @@
+import pytest
 from fastapi import HTTPException
+from app import content_safety
+
+
+@pytest.fixture(autouse=True)
+def enable_test_media_moderator(monkeypatch):
+    # Queue/ownership tests isolate their subject; dedicated safety tests verify
+    # the production default remains fail-closed when no moderator is present.
+    monkeypatch.setattr(content_safety, "NON_TEXT_MODERATION_READY", True)
+
 from app.routers import generation as generation_routes
 from test_health import register_and_login
 
@@ -325,4 +335,20 @@ def test_generation_api_rejects_explicit_sexual_prompt_before_queueing(client):
         "language": "fa",
     })
     assert response.status_code == 422
+    assert client.get("/api/v1/generation-jobs", headers=headers).json() == []
+
+
+
+def test_generation_api_blocks_non_text_when_moderation_is_unavailable(client, monkeypatch):
+    monkeypatch.setattr(content_safety, "NON_TEXT_MODERATION_READY", False)
+    token = register_and_login(client, "generation-media-moderation@example.com")
+    headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": "media-safe-0001"}
+    project = client.post("/api/v1/projects", headers=headers, json={"name": "کنترل رسانه"}).json()
+    response = client.post("/api/v1/generation-jobs", headers=headers, json={
+        "project_id": project["id"],
+        "modality": "video",
+        "prompt": "یک ویدئوی آموزشی درباره معماری",
+        "language": "fa",
+    })
+    assert response.status_code == 503
     assert client.get("/api/v1/generation-jobs", headers=headers).json() == []
