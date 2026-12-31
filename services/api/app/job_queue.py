@@ -206,6 +206,8 @@ def finish_job(
                 BudgetReservation.generation_job_id == job_id
             ).with_for_update()
         )
+        if reservation is not None and reservation.status == "released" and usage_cost_microusd == 0:
+            reservation = None
         if reservation is None and usage_cost_microusd > 0:
             db.rollback()
             raise ValueError("Paid usage has no prior budget reservation; reconciliation required.")
