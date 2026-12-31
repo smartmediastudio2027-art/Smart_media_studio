@@ -18,7 +18,7 @@ type GenerationJob = {
 
 type ApiError = { detail?: string };
 type EngineSnapshot = { providers: { enabled: boolean; modalities: string[] }[] };
-type QueueSummary = { total: number; by_status: { queued: number; running: number; succeeded: number; failed: number } };
+type QueueSummary = { total: number; by_status: { queued: number; running: number; succeeded: number; failed: number }; retrying: number; failure_categories: { provider_unavailable: number; provider_rejected: number; lease_expired: number; safety_blocked: number; quality_check: number; other: number } };
 
 const copy: Record<Locale, {
   title: string; intro: string; project: string; language: string; prompt: string;
@@ -26,8 +26,9 @@ const copy: Record<Locale, {
   succeeded: string; failed: string; download: string; noProjects: string;
   chooseProject: string; connection: string; localNote: string; engineMissing: string;
   queueTitle: string; queueTotal: string; queueQueued: string; queueRunning: string; queueSucceeded: string; queueFailed: string;
+  queueRetrying: string; failureTitle: string; failureUnavailable: string; failureRejected: string; failureLease: string; failureSafety: string; failureQuality: string; failureOther: string;
 }> = {
-  fa: { queueTitle:"وضعیت صف تولید",queueTotal:"کل درخواست‌ها",queueQueued:"در انتظار",queueRunning:"در حال اجرا",queueSucceeded:"موفق",queueFailed:"ناموفق",
+  fa: { queueRetrying:"در حال تلاش مجدد",failureTitle:"دسته‌بندی خطاها",failureUnavailable:"عدم دسترسی موتور",failureRejected:"رد درخواست توسط موتور",failureLease:"پایان مهلت پردازش",failureSafety:"مسدودشده توسط ایمنی",failureQuality:"کنترل کیفیت",failureOther:"سایر خطاها",queueTitle:"وضعیت صف تولید",queueTotal:"کل درخواست‌ها",queueQueued:"در انتظار",queueRunning:"در حال اجرا",queueSucceeded:"موفق",queueFailed:"ناموفق",
     title: "تولید متن با موتور هوش مصنوعی", intro: "درخواست را ثبت کنید؛ موتور محلیِ فعال‌شده آن را پردازش می‌کند.",
     project: "پروژه", language: "زبان خروجی", prompt: "دستور تولید", placeholder: "مثلاً یک سناریوی ویدئویی کوتاه و دقیق به فارسی بنویس...",
     submit: "ثبت درخواست تولید", waiting: "در حال ارسال...", queued: "در صف انتظار", running: "در حال تولید",
@@ -35,7 +36,7 @@ const copy: Record<Locale, {
     noProjects: "ابتدا یک پروژه بسازید.", chooseProject: "انتخاب پروژه",
     connection: "ارتباط با سرویس برقرار نشد.", engineMissing: "هیچ موتور متنی فعالی تنظیم نشده است؛ تا نصب و فعال‌سازی موتور محلی، امکان ثبت درخواست وجود ندارد.", localNote: "این بخش فقط متن تولید می‌کند. اگر موتور محلی نصب یا فعال نباشد، درخواست در صف می‌ماند.",
   },
-  en: { queueTitle:"Generation queue",queueTotal:"Total jobs",queueQueued:"Queued",queueRunning:"Running",queueSucceeded:"Succeeded",queueFailed:"Failed",
+  en: { queueRetrying:"Retrying",failureTitle:"Failure categories",failureUnavailable:"Provider unavailable",failureRejected:"Provider rejected",failureLease:"Worker lease expired",failureSafety:"Safety blocked",failureQuality:"Quality check",failureOther:"Other failures",queueTitle:"Generation queue",queueTotal:"Total jobs",queueQueued:"Queued",queueRunning:"Running",queueSucceeded:"Succeeded",queueFailed:"Failed",
     title: "AI text generation", intro: "Submit a prompt for the enabled local engine.",
     project: "Project", language: "Output language", prompt: "Generation prompt", placeholder: "Write a concise video script about...",
     submit: "Submit generation", waiting: "Submitting...", queued: "Queued", running: "Generating",
@@ -43,7 +44,7 @@ const copy: Record<Locale, {
     noProjects: "Create a project first.", chooseProject: "Choose a project",
     connection: "Could not connect to the service.", engineMissing: "No text engine is enabled. Install and enable the local engine before submitting a job.", localNote: "Text only. Without an installed and enabled local engine, jobs remain queued.",
   },
-  ar: { queueTitle:"قائمة مهام التوليد",queueTotal:"إجمالي الطلبات",queueQueued:"قيد الانتظار",queueRunning:"قيد التنفيذ",queueSucceeded:"ناجح",queueFailed:"فشل",
+  ar: { queueRetrying:"إعادة المحاولة",failureTitle:"فئات الإخفاق",failureUnavailable:"المحرك غير متاح",failureRejected:"رفض المحرك الطلب",failureLease:"انتهاء مهلة العامل",failureSafety:"حظر الأمان",failureQuality:"فحص الجودة",failureOther:"إخفاقات أخرى",queueTitle:"قائمة مهام التوليد",queueTotal:"إجمالي الطلبات",queueQueued:"قيد الانتظار",queueRunning:"قيد التنفيذ",queueSucceeded:"ناجح",queueFailed:"فشل",
     title: "إنشاء النص بالذكاء الاصطناعي", intro: "أرسل الطلب إلى المحرك المحلي المفعّل.",
     project: "المشروع", language: "لغة الإخراج", prompt: "طلب الإنشاء", placeholder: "اكتب سيناريو فيديو قصيرًا...",
     submit: "إرسال الطلب", waiting: "جارٍ الإرسال...", queued: "في قائمة الانتظار", running: "جارٍ الإنشاء",
@@ -51,7 +52,7 @@ const copy: Record<Locale, {
     noProjects: "أنشئ مشروعًا أولاً.", chooseProject: "اختر مشروعًا",
     connection: "تعذر الاتصال بالخدمة.", engineMissing: "لا يوجد محرك نصي مفعّل. ثبّت المحرك المحلي وفعّله أولاً.", localNote: "إنشاء النص فقط. إذا لم يكن المحرك المحلي مثبتًا ومفعّلًا فسيبقى الطلب في الانتظار.",
   },
-  tr: { queueTitle:"Üretim kuyruğu",queueTotal:"Toplam iş",queueQueued:"Sırada",queueRunning:"Çalışıyor",queueSucceeded:"Başarılı",queueFailed:"Başarısız",
+  tr: { queueRetrying:"Yeniden deneniyor",failureTitle:"Hata kategorileri",failureUnavailable:"Sağlayıcı kullanılamıyor",failureRejected:"Sağlayıcı isteği reddetti",failureLease:"İşçi süresi doldu",failureSafety:"Güvenlik engeli",failureQuality:"Kalite kontrolü",failureOther:"Diğer hatalar",queueTitle:"Üretim kuyruğu",queueTotal:"Toplam iş",queueQueued:"Sırada",queueRunning:"Çalışıyor",queueSucceeded:"Başarılı",queueFailed:"Başarısız",
     title: "Yapay zekâ metin üretimi", intro: "Etkin yerel motora bir istem gönderin.",
     project: "Proje", language: "Çıktı dili", prompt: "Üretim istemi", placeholder: "Kısa bir video senaryosu yaz...",
     submit: "Üretimi gönder", waiting: "Gönderiliyor...", queued: "Kuyrukta", running: "Üretiliyor",
@@ -59,7 +60,7 @@ const copy: Record<Locale, {
     noProjects: "Önce bir proje oluşturun.", chooseProject: "Proje seçin",
     connection: "Hizmete bağlanılamadı.", engineMissing: "Etkin bir metin motoru yok. Önce yerel motoru kurup etkinleştirin.", localNote: "Yalnızca metin. Yerel motor etkin değilse işler kuyrukta kalır.",
   },
-  de: { queueTitle:"Generierungswarteschlange",queueTotal:"Aufträge gesamt",queueQueued:"Wartend",queueRunning:"In Bearbeitung",queueSucceeded:"Erfolgreich",queueFailed:"Fehlgeschlagen",
+  de: { queueRetrying:"Wird erneut versucht",failureTitle:"Fehlerkategorien",failureUnavailable:"Anbieter nicht verfügbar",failureRejected:"Anbieter hat abgelehnt",failureLease:"Worker-Lease abgelaufen",failureSafety:"Durch Sicherheit blockiert",failureQuality:"Qualitätsprüfung",failureOther:"Sonstige Fehler",queueTitle:"Generierungswarteschlange",queueTotal:"Aufträge gesamt",queueQueued:"Wartend",queueRunning:"In Bearbeitung",queueSucceeded:"Erfolgreich",queueFailed:"Fehlgeschlagen",
     title: "KI-Textgenerierung", intro: "Senden Sie einen Prompt an die aktivierte lokale Engine.",
     project: "Projekt", language: "Ausgabesprache", prompt: "Generierungs-Prompt", placeholder: "Schreibe ein kurzes Videoskript über...",
     submit: "Generierung starten", waiting: "Wird gesendet...", queued: "In Warteschlange", running: "Wird erstellt",
@@ -67,7 +68,7 @@ const copy: Record<Locale, {
     noProjects: "Erstellen Sie zuerst ein Projekt.", chooseProject: "Projekt auswählen",
     connection: "Verbindung zum Dienst fehlgeschlagen.", engineMissing: "Keine Text-Engine aktiviert. Installieren und aktivieren Sie zuerst die lokale Engine.", localNote: "Nur Text. Ohne aktivierte lokale Engine bleiben Aufträge in der Warteschlange.",
   },
-  fr: { queueTitle:"File de génération",queueTotal:"Total des tâches",queueQueued:"En attente",queueRunning:"En cours",queueSucceeded:"Réussies",queueFailed:"Échouées",
+  fr: { queueRetrying:"Nouvelle tentative",failureTitle:"Catégories d’échec",failureUnavailable:"Fournisseur indisponible",failureRejected:"Demande refusée",failureLease:"Bail du worker expiré",failureSafety:"Bloqué par la sécurité",failureQuality:"Contrôle qualité",failureOther:"Autres échecs",queueTitle:"File de génération",queueTotal:"Total des tâches",queueQueued:"En attente",queueRunning:"En cours",queueSucceeded:"Réussies",queueFailed:"Échouées",
     title: "Génération de texte IA", intro: "Envoyez une consigne au moteur local activé.",
     project: "Projet", language: "Langue de sortie", prompt: "Consigne", placeholder: "Écrivez un court scénario vidéo sur...",
     submit: "Lancer la génération", waiting: "Envoi...", queued: "En attente", running: "Génération en cours",
@@ -200,7 +201,7 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
       <div><p className="eyebrow">SMART MEDIA STUDIO · AI</p><h2>{labels.title}</h2></div>
     </div>
     <p className="muted">{labels.intro}</p>
-    {queueSummary&&<section className="generation-queue-summary" aria-live="polite" aria-label={labels.queueTitle}><h3>{labels.queueTitle}</h3><div><article><span>{labels.queueTotal}</span><strong>{queueSummary.total}</strong></article><article><span>{labels.queueQueued}</span><strong>{queueSummary.by_status.queued}</strong></article><article><span>{labels.queueRunning}</span><strong>{queueSummary.by_status.running}</strong></article><article><span>{labels.queueSucceeded}</span><strong>{queueSummary.by_status.succeeded}</strong></article><article><span>{labels.queueFailed}</span><strong>{queueSummary.by_status.failed}</strong></article></div></section>}
+    {queueSummary&&<section className="generation-queue-summary" aria-live="polite" aria-label={labels.queueTitle}><h3>{labels.queueTitle}</h3><div><article><span>{labels.queueTotal}</span><strong>{queueSummary.total}</strong></article><article><span>{labels.queueQueued}</span><strong>{queueSummary.by_status.queued}</strong></article><article><span>{labels.queueRunning}</span><strong>{queueSummary.by_status.running}</strong></article><article><span>{labels.queueSucceeded}</span><strong>{queueSummary.by_status.succeeded}</strong></article><article><span>{labels.queueFailed}</span><strong>{queueSummary.by_status.failed}</strong></article><article><span>{labels.queueRetrying}</span><strong>{queueSummary.retrying}</strong></article></div><h4>{labels.failureTitle}</h4><ul className="generation-failure-categories"><li>{labels.failureUnavailable}: <b>{queueSummary.failure_categories.provider_unavailable}</b></li><li>{labels.failureRejected}: <b>{queueSummary.failure_categories.provider_rejected}</b></li><li>{labels.failureLease}: <b>{queueSummary.failure_categories.lease_expired}</b></li><li>{labels.failureSafety}: <b>{queueSummary.failure_categories.safety_blocked}</b></li><li>{labels.failureQuality}: <b>{queueSummary.failure_categories.quality_check}</b></li><li>{labels.failureOther}: <b>{queueSummary.failure_categories.other}</b></li></ul></section>}
     <form className="generation-form" onSubmit={submit}>
       <label>{labels.project}
         <select value={projectId || projects[0]?.id || ""} onChange={(event) => setProjectId(event.target.value)} disabled={!projects.length || busy} required>
