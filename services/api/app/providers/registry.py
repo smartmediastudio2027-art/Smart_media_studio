@@ -51,3 +51,15 @@ class ProviderRegistry:
         }
 
 provider_registry = ProviderRegistry()
+
+# Opt-in local inference only. Importing the adapter performs no network calls.
+if settings.ollama_enabled:
+    from app.providers.ollama import OllamaTextProvider
+
+    provider_registry.register(
+        OllamaTextProvider(
+            base_url=settings.ollama_base_url,
+            model=settings.ollama_model,
+            timeout_seconds=settings.ollama_timeout_seconds,
+        )
+    )
