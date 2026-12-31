@@ -236,7 +236,12 @@ def test_provider_catalog_does_not_claim_unconfigured_providers(client):
     payload = response.json()
     assert payload["providers"] == []
     assert payload["registered_count"] == 0
-    assert "No AI provider" in payload["notice"]
+    assert payload["capacity"]["primary_target"] == 5
+    assert payload["capacity"]["standby_target"] == 7
+    assert payload["capacity"]["max_concurrent_generation_jobs"] == 5
+    assert payload["capacity"]["registered"] == {"primary": 0, "standby": 0}
+    assert payload["failover"]["enabled_in_orchestrator"] is True
+    assert "no real provider adapter" in payload["notice"]
 
 
 def test_provider_registry_requires_unique_enabled_provider():
