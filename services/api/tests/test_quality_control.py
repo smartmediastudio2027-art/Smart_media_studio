@@ -11,7 +11,7 @@ from app.quality_control import (
 
 def test_vertical_video_preflight_flags_low_resolution_and_bad_audio():
     result = evaluate_quality(QualityInput(
-        modality="video", width=720, height=1280, duration_seconds=24,
+        modality="video", width=480, height=854, duration_seconds=24,
         frame_rate=30, audio_peak_dbfs=-0.2, clipping_percent=1.5,
         subtitle_sync_ms=450, measurement_source="user_supplied",
     ))
