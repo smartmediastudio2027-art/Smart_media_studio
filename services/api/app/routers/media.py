@@ -211,6 +211,20 @@ async def burn_subtitles(
         output_size = output_path.stat().st_size
         if output_size > settings.media_max_bytes:
             raise HTTPException(status_code=413, detail="حجم خروجی از سقف مجاز بیشتر است.")
+
+        # Never publish a render merely because FFmpeg exited successfully:
+        # independently probe the output and compare it with the source metadata.
+        rendered = await asyncio.to_thread(probe_media, output_path, "video")
+        rendered_duration = rendered.duration_seconds or 0
+        duration_tolerance = max(1.0, duration * 0.02)
+        if rendered_duration <= 0 or abs(rendered_duration - duration) > duration_tolerance:
+            raise RuntimeError("Rendered video duration does not match the source.")
+        if (
+            measured.width and measured.height and rendered.width and rendered.height
+            and (rendered.width != measured.width or rendered.height != measured.height)
+        ):
+            raise RuntimeError("Rendered video dimensions do not match the source.")
+
         result = MediaAsset(
             owner_id=user.id,
             original_filename=f"{Path(asset.original_filename).stem[:220]}.subtitled.mp4",
