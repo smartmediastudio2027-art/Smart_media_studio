@@ -46,6 +46,8 @@ def record_provider_usage(
         BudgetReservation.generation_job_id == job_id,
         BudgetReservation.owner_id == owner_id,
     ).with_for_update())
+    if reservation is not None and reservation.status == "released" and cost_microusd == 0:
+        reservation = None
     if cost_microusd > 0 and reservation is None:
         raise ValueError("Paid usage has no prior budget reservation; reconciliation required.")
     if reservation is not None:
