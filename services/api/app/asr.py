@@ -5,6 +5,7 @@ downloaded at runtime and this feature is disabled unless explicitly enabled.
 """
 import asyncio
 import json
+import shutil
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -89,8 +90,15 @@ async def transcribe_persian_audio(source: Path, settings) -> dict[str, Any]:
     """Convert an owned audio asset to 16 kHz mono WAV and run local Persian ASR."""
     binary = str(settings.asr_binary_path).strip()
     model = str(settings.asr_model_path).strip()
-    if not settings.asr_enabled or not binary or not model:
-        raise ASRNotConfiguredError("تشخیص گفتار محلی هنوز فعال یا پیکربندی نشده است.")
+    if not settings.asr_enabled:
+        raise ASRNotConfiguredError("تشخیص گفتار محلی هنوز فعال نشده است.")
+    if not binary or not model:
+        raise ASRNotConfiguredError("مسیر موتور یا مدل گفتار تنظیم نشده است.")
+    executable = shutil.which(binary) if not Path(binary).is_absolute() else binary
+    if not executable or not Path(executable).is_file():
+        raise ASRNotConfiguredError("برنامه whisper-cli در تصویر سرویس نصب نیست.")
+    if not Path(model).is_file():
+        raise ASRNotConfiguredError("مدل فارسی در پوشه مدل‌ها نصب نشده است.")
     if not source.is_file():
         raise ASRError("فایل صوتی در دسترس نیست.")
 
@@ -122,7 +130,7 @@ async def transcribe_persian_audio(source: Path, settings) -> dict[str, Any]:
 
         output_base = work / "transcript"
         code, _, _ = await _run(
-            binary, "-m", model, "-f", str(wav_path), "-l", "fa",
+            executable, "-m", model, "-f", str(wav_path), "-l", "fa",
             "-oj", "-of", str(output_base), "-np", timeout=timeout,
         )
         json_path = output_base.with_suffix(".json")
