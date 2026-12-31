@@ -5,7 +5,7 @@ import asyncio
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -65,6 +65,25 @@ def public_asset(asset: MediaAsset) -> dict:
         "mime_type": asset.mime_type,
         "size_bytes": asset.size_bytes,
         "created_at": asset.created_at,
+    }
+
+
+@router.get("/storage")
+def media_storage_usage(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    used = db.scalar(
+        select(func.coalesce(func.sum(MediaAsset.size_bytes), 0)).where(
+            MediaAsset.owner_id == user.id
+        )
+    ) or 0
+    quota = settings.media_user_quota_bytes
+    return {
+        "used_bytes": int(used),
+        "quota_bytes": int(quota),
+        "remaining_bytes": max(0, int(quota) - int(used)),
+        "usage_percent": round(min(100, int(used) / quota * 100), 2) if quota > 0 else 100,
     }
 
 
