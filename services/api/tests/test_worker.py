@@ -349,6 +349,6 @@ def test_generated_text_quality_gate_rejects_empty_controls_and_non_persian_fa()
 
     assert validate_generated_text("", "fa")["passed"] is False
     assert validate_generated_text("English only", "fa")["passed"] is False
-    assert validate_generated_text("متن فارسی\\x00ناامن", "fa")["passed"] is False
+    assert validate_generated_text("متن فارسی\x00ناامن", "fa")["passed"] is False
     assert validate_generated_text("سلام، متن فارسی", "fa")["passed"] is True
     assert validate_generated_text("Hello world", "en")["passed"] is True
