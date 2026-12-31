@@ -29,12 +29,23 @@ def get_language_capabilities() -> dict:
                 "interface_available": True,
                 "project_settings_available": True,
                 "generation_verified": False,
-                "providers": [],
-                "status": "not_verified",
+                "providers": [
+                    provider.provider_id
+                    for provider in provider_registry.list_descriptors()
+                    if "text" in provider.modalities and item["code"] in provider.supported_languages
+                ],
+                "status": (
+                    "configured_not_benchmarked"
+                    if any(
+                        "text" in provider.modalities and item["code"] in provider.supported_languages
+                        for provider in provider_registry.list_descriptors()
+                    )
+                    else "not_verified"
+                ),
             }
             for item in LANGUAGE_CAPABILITIES
         ],
-        "notice": "Project language preferences can be saved. AI generation support has not yet been verified for any provider.",
+        "notice": "Configured local text engines are listed separately from languages whose generation quality has passed a benchmark.",
     }
 
 
@@ -56,9 +67,9 @@ def get_provider_capabilities() -> dict:
         },
         "failover": {
             "implemented_in_code": True,
-            "connected_to_generation_jobs": False,
+            "connected_to_generation_jobs": bool(descriptors),
             "policy": "primary providers first; transient failures move to standby; rejected or unsafe requests are not retried",
             "circuit_breaker": {"failure_threshold": 2, "cooldown_seconds": 60},
         },
-        "notice": "Provider slots and failover orchestration are implemented, but no real provider adapter is connected or enabled yet.",
+        "notice": ("Provider adapters are connected to the durable worker; language quality still requires benchmark testing." if descriptors else "No real provider adapter is connected or enabled yet."),
     }
