@@ -98,6 +98,12 @@ def test_durable_queue_claim_and_expired_lease_recovery(client):
         assert refreshed.status == "queued"
         assert refreshed.claimed_by is None
         assert refreshed.lease_expires_at is None
+        assert refreshed.next_attempt_at.replace(tzinfo=timezone.utc) == now + timedelta(seconds=5)
+        # The recovered job cannot be claimed before its backoff expires.
+        assert claim_next_job(db, "worker-too-early", now=now + timedelta(seconds=4)) is None
+        retried = claim_next_job(db, "worker-retry", now=now + timedelta(seconds=5))
+        assert retried is not None and retried.id == job_id
+        assert retried.attempts == 2
     finally:
         db.close()
 
