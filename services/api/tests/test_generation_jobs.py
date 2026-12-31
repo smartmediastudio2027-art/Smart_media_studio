@@ -352,3 +352,30 @@ def test_generation_api_blocks_non_text_when_moderation_is_unavailable(client, m
     })
     assert response.status_code == 503
     assert client.get("/api/v1/generation-jobs", headers=headers).json() == []
+
+
+def test_non_text_generation_is_rejected_before_job_creation_when_moderation_unavailable(client, monkeypatch):
+    monkeypatch.setattr(content_safety, "NON_TEXT_MODERATION_READY", False)
+    monkeypatch.setattr(generation_routes, "enforce_rate_limit", lambda *args, **kwargs: None)
+    token = register_and_login(client, "generation-safety-block@example.com")
+    headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": "safety-block-0001"}
+    project = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={"name": "پروژه کنترل ایمنی"},
+    ).json()
+
+    response = client.post(
+        "/api/v1/generation-jobs",
+        headers=headers,
+        json={
+            "project_id": project["id"],
+            "modality": "video",
+            "prompt": "یک منظره طبیعی با نور صبحگاهی",
+            "language": "fa",
+        },
+    )
+
+    assert response.status_code == 503
+    assert "کنترل ایمنی" in response.json()["detail"]
+    assert client.get("/api/v1/generation-jobs", headers=headers).json() == []
