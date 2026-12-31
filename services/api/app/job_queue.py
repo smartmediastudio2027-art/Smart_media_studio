@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import case, or_, select, update
 from sqlalchemy.orm import Session
 
-from app.models import GenerationJob, UsageRecord
+from app.models import BudgetReservation, GenerationJob, UsageRecord, UserBudget
 
 
 def utcnow() -> datetime:
@@ -195,6 +195,34 @@ def finish_job(
         return False
 
     if usage_cost_microusd is not None:
+        reservation = db.scalar(
+            select(BudgetReservation).where(
+                BudgetReservation.generation_job_id == job_id
+            ).with_for_update()
+        )
+        if reservation is None and usage_cost_microusd > 0:
+            db.rollback()
+            raise ValueError("Paid usage has no prior budget reservation; reconciliation required.")
+        if reservation is not None:
+            if reservation.status != "reserved" or reservation.provider_id != provider_id:
+                db.rollback()
+                raise ValueError("Budget reservation is inactive or provider does not match.")
+            if usage_cost_microusd > reservation.reserved_microusd:
+                db.rollback()
+                raise ValueError("Provider actual cost exceeded the reserved maximum; manual reconciliation required.")
+            budget = db.scalar(
+                select(UserBudget).where(
+                    UserBudget.owner_id == reservation.owner_id
+                ).with_for_update()
+            )
+            if budget is None or budget.reserved_microusd < reservation.reserved_microusd:
+                db.rollback()
+                raise RuntimeError("Budget reservation accounting is inconsistent.")
+            budget.reserved_microusd -= reservation.reserved_microusd
+            reservation.actual_cost_microusd = usage_cost_microusd
+            reservation.status = "settled"
+            reservation.settled_at = current
+
         if usage_cost_microusd < 0 or usage_quantity < 0:
             db.rollback()
             raise ValueError("Usage cost and quantity cannot be negative.")
