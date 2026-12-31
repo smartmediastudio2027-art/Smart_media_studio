@@ -1,0 +1,188 @@
+"use client";
+
+import { FormEvent, useEffect, useState } from "react";
+import { LOCALES, type Locale } from "../lib/i18n/locales";
+
+type ProjectOption = { id: string; name: string };
+type GenerationJob = {
+  id: string;
+  project_id: string;
+  modality: "text" | "image" | "audio" | "video";
+  language: Locale;
+  status: "queued" | "running" | "succeeded" | "failed";
+  provider_id: string | null;
+  provider_job_id: string | null;
+  output_asset_id: string | null;
+  last_error: string | null;
+};
+
+type ApiError = { detail?: string };
+
+const copy: Record<Locale, {
+  title: string; intro: string; project: string; language: string; prompt: string;
+  placeholder: string; submit: string; waiting: string; queued: string; running: string;
+  succeeded: string; failed: string; download: string; noProjects: string;
+  chooseProject: string; connection: string; localNote: string;
+}> = {
+  fa: {
+    title: "تولید متن با موتور هوش مصنوعی", intro: "درخواست را ثبت کنید؛ موتور محلیِ فعال‌شده آن را پردازش می‌کند.",
+    project: "پروژه", language: "زبان خروجی", prompt: "دستور تولید", placeholder: "مثلاً یک سناریوی ویدئویی کوتاه و دقیق به فارسی بنویس...",
+    submit: "ثبت درخواست تولید", waiting: "در حال ارسال...", queued: "در صف انتظار", running: "در حال تولید",
+    succeeded: "تولید با موفقیت انجام شد", failed: "تولید ناموفق بود", download: "دریافت متن تولیدشده",
+    noProjects: "ابتدا یک پروژه بسازید.", chooseProject: "انتخاب پروژه",
+    connection: "ارتباط با سرویس برقرار نشد.", localNote: "این بخش فقط متن تولید می‌کند. اگر موتور محلی نصب یا فعال نباشد، درخواست در صف می‌ماند.",
+  },
+  en: {
+    title: "AI text generation", intro: "Submit a prompt for the enabled local engine.",
+    project: "Project", language: "Output language", prompt: "Generation prompt", placeholder: "Write a concise video script about...",
+    submit: "Submit generation", waiting: "Submitting...", queued: "Queued", running: "Generating",
+    succeeded: "Generation completed", failed: "Generation failed", download: "Download generated text",
+    noProjects: "Create a project first.", chooseProject: "Choose a project",
+    connection: "Could not connect to the service.", localNote: "Text only. Without an installed and enabled local engine, jobs remain queued.",
+  },
+  ar: {
+    title: "إنشاء النص بالذكاء الاصطناعي", intro: "أرسل الطلب إلى المحرك المحلي المفعّل.",
+    project: "المشروع", language: "لغة الإخراج", prompt: "طلب الإنشاء", placeholder: "اكتب سيناريو فيديو قصيرًا...",
+    submit: "إرسال الطلب", waiting: "جارٍ الإرسال...", queued: "في قائمة الانتظار", running: "جارٍ الإنشاء",
+    succeeded: "اكتمل الإنشاء", failed: "فشل الإنشاء", download: "تنزيل النص",
+    noProjects: "أنشئ مشروعًا أولاً.", chooseProject: "اختر مشروعًا",
+    connection: "تعذر الاتصال بالخدمة.", localNote: "إنشاء النص فقط. إذا لم يكن المحرك المحلي مثبتًا ومفعّلًا فسيبقى الطلب في الانتظار.",
+  },
+  tr: {
+    title: "Yapay zekâ metin üretimi", intro: "Etkin yerel motora bir istem gönderin.",
+    project: "Proje", language: "Çıktı dili", prompt: "Üretim istemi", placeholder: "Kısa bir video senaryosu yaz...",
+    submit: "Üretimi gönder", waiting: "Gönderiliyor...", queued: "Kuyrukta", running: "Üretiliyor",
+    succeeded: "Üretim tamamlandı", failed: "Üretim başarısız", download: "Üretilen metni indir",
+    noProjects: "Önce bir proje oluşturun.", chooseProject: "Proje seçin",
+    connection: "Hizmete bağlanılamadı.", localNote: "Yalnızca metin. Yerel motor etkin değilse işler kuyrukta kalır.",
+  },
+  de: {
+    title: "KI-Textgenerierung", intro: "Senden Sie einen Prompt an die aktivierte lokale Engine.",
+    project: "Projekt", language: "Ausgabesprache", prompt: "Generierungs-Prompt", placeholder: "Schreibe ein kurzes Videoskript über...",
+    submit: "Generierung starten", waiting: "Wird gesendet...", queued: "In Warteschlange", running: "Wird erstellt",
+    succeeded: "Generierung abgeschlossen", failed: "Generierung fehlgeschlagen", download: "Erzeugten Text herunterladen",
+    noProjects: "Erstellen Sie zuerst ein Projekt.", chooseProject: "Projekt auswählen",
+    connection: "Verbindung zum Dienst fehlgeschlagen.", localNote: "Nur Text. Ohne aktivierte lokale Engine bleiben Aufträge in der Warteschlange.",
+  },
+  fr: {
+    title: "Génération de texte IA", intro: "Envoyez une consigne au moteur local activé.",
+    project: "Projet", language: "Langue de sortie", prompt: "Consigne", placeholder: "Écrivez un court scénario vidéo sur...",
+    submit: "Lancer la génération", waiting: "Envoi...", queued: "En attente", running: "Génération en cours",
+    succeeded: "Génération terminée", failed: "Échec de la génération", download: "Télécharger le texte généré",
+    noProjects: "Créez d’abord un projet.", chooseProject: "Choisir un projet",
+    connection: "Connexion au service impossible.", localNote: "Texte uniquement. Sans moteur local activé, les tâches restent en attente.",
+  },
+};
+
+export default function GenerationPanel({ locale, projects }: { locale: Locale; projects: ProjectOption[] }) {
+  const labels = copy[locale];
+  const [projectId, setProjectId] = useState("");
+  const [language, setLanguage] = useState<Locale>(locale);
+  const [prompt, setPrompt] = useState("");
+  const [job, setJob] = useState<GenerationJob | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    if (!projectId && projects.length) setProjectId(projects[0].id);
+  }, [projects, projectId]);
+
+  useEffect(() => {
+    if (!job || job.status === "succeeded" || job.status === "failed") return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const response = await fetch("/api/generation-jobs/" + job.id, { cache: "no-store" });
+        if (!response.ok) {
+          const error = await response.json() as ApiError;
+          if (active) setMessage(error.detail ?? labels.connection);
+        } else if (active) {
+          const updated = await response.json() as GenerationJob;
+          setJob(updated);
+        }
+      } catch {
+        if (active) setMessage(labels.connection);
+      }
+      if (active) timer = setTimeout(poll, 3000);
+    };
+    timer = setTimeout(poll, 1500);
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [job?.id, job?.status, labels.connection]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!projectId || !prompt.trim() || busy) return;
+    setBusy(true);
+    setMessage("");
+    setJob(null);
+    try {
+      const response = await fetch("/api/generation-jobs", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": crypto.randomUUID(),
+        },
+        body: JSON.stringify({
+          project_id: projectId,
+          modality: "text",
+          prompt: prompt.trim(),
+          language,
+          output_format: "txt",
+        }),
+      });
+      const data = await response.json() as GenerationJob & ApiError;
+      if (!response.ok) {
+        setMessage(data.detail ?? labels.connection);
+        return;
+      }
+      setJob(data);
+    } catch {
+      setMessage(labels.connection);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const statusLabel = job?.status === "queued" ? labels.queued
+    : job?.status === "running" ? labels.running
+    : job?.status === "succeeded" ? labels.succeeded
+    : job?.status === "failed" ? labels.failed : "";
+
+  return <section className="generation-panel" data-guide="generation-panel">
+    <div className="section-heading">
+      <div><p className="eyebrow">SMART MEDIA STUDIO · AI</p><h2>{labels.title}</h2></div>
+    </div>
+    <p className="muted">{labels.intro}</p>
+    <form className="generation-form" onSubmit={submit}>
+      <label>{labels.project}
+        <select value={projectId} onChange={(event) => setProjectId(event.target.value)} disabled={!projects.length || busy} required>
+          <option value="">{labels.chooseProject}</option>
+          {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+        </select>
+      </label>
+      <label>{labels.language}
+        <select value={language} onChange={(event) => { const value = event.target.value; if (value in LOCALES) setLanguage(value as Locale); }} disabled={busy}>
+          {Object.entries(LOCALES).map(([code, item]) => <option key={code} value={code}>{item.label}</option>)}
+        </select>
+      </label>
+      <label>{labels.prompt}
+        <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={10000} rows={5} required disabled={busy} placeholder={labels.placeholder} />
+      </label>
+      <button type="submit" disabled={busy || !projects.length || !prompt.trim()}>{busy ? labels.waiting : labels.submit}</button>
+    </form>
+    {!projects.length && <p className="muted">{labels.noProjects}</p>}
+    <p className="generation-note">{labels.localNote}</p>
+    {message && <p className="notice" role="status">{message}</p>}
+    {job && <div className="generation-result" aria-live="polite">
+      <strong>{statusLabel}</strong>
+      <span className="muted">ID: {job.id}</span>
+      {job.provider_id && <span className="muted">Engine: {job.provider_id}</span>}
+      {job.status === "failed" && job.last_error && <p className="notice">{job.last_error}</p>}
+      {job.status === "succeeded" && job.output_asset_id && <a href={"/api/media/" + job.output_asset_id + "/download"}>{labels.download}</a>}
+    </div>}
+  </section>;
+}
