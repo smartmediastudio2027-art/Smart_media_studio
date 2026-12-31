@@ -67,6 +67,7 @@ class GenerationJobPublic(BaseModel):
     attempts: int
     provider_id: str | None
     provider_job_id: str | None
+    output_asset_id: str | None
     last_error: str | None
     claimed_at: datetime | None
     lease_expires_at: datetime | None
