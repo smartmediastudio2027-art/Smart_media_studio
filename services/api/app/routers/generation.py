@@ -3,7 +3,7 @@ import hashlib
 import json
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -132,6 +132,72 @@ def get_generation_job_summary(user: User = Depends(get_current_user), db: Sessi
         "by_status": counts,
         "retrying": int(retrying),
         "failure_categories": failure_categories,
+    }
+
+
+@router.get("/provider-metrics")
+def get_provider_metrics(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Aggregate durable provider telemetry for the authenticated owner only."""
+    rows = db.execute(
+        select(
+            ProviderAttemptEvent.provider_id,
+            ProviderAttemptEvent.event_type,
+            func.count(ProviderAttemptEvent.id),
+            func.avg(ProviderAttemptEvent.duration_ms),
+            func.sum(case(
+                (ProviderAttemptEvent.attempt_number > 1, 1),
+                else_=0,
+            )),
+        )
+        .where(ProviderAttemptEvent.owner_id == user.id)
+        .group_by(ProviderAttemptEvent.provider_id, ProviderAttemptEvent.event_type)
+    ).all()
+
+    metrics: dict[str, dict] = {}
+    for provider_id, event_type, count, average_duration, later_attempts in rows:
+        item = metrics.setdefault(provider_id, {
+            "attempts_started": 0,
+            "successes": 0,
+            "transient_failures": 0,
+            "unknown_outcomes": 0,
+            "budget_denials": 0,
+            "failover_attempt_events": 0,
+            "average_duration_ms": None,
+        })
+        if event_type == "attempt_started":
+            item["attempts_started"] += int(count)
+            item["failover_attempt_events"] += int(later_attempts or 0)
+        elif event_type == "succeeded":
+            item["successes"] += int(count)
+        elif event_type == "transient_failure":
+            item["transient_failures"] += int(count)
+        elif event_type == "outcome_unknown":
+            item["unknown_outcomes"] += int(count)
+        elif event_type == "budget_denied":
+            item["budget_denials"] += int(count)
+        if average_duration is not None:
+            previous_count = item.get("_duration_count", 0)
+            previous_total = item.get("_duration_total", 0.0)
+            item["_duration_count"] = previous_count + int(count)
+            item["_duration_total"] = previous_total + float(average_duration) * int(count)
+
+    for item in metrics.values():
+        duration_count = item.pop("_duration_count", 0)
+        duration_total = item.pop("_duration_total", 0.0)
+        if duration_count:
+            item["average_duration_ms"] = round(duration_total / duration_count, 1)
+        measured = item["successes"] + item["transient_failures"] + item["unknown_outcomes"]
+        item["measured_success_rate_percent"] = (
+            round(100 * item["successes"] / measured, 1) if measured else None
+        )
+
+    return {
+        "providers": [
+            {"provider_id": provider_id, **values}
+            for provider_id, values in sorted(metrics.items())
+        ],
+        "data_source": "durable_provider_attempt_events",
+        "notice": "Metrics cover recorded attempts only; they do not represent provider-wide uptime or unrecorded outages.",
     }
 
 
