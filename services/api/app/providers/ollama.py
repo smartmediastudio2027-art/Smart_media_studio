@@ -60,6 +60,30 @@ class OllamaTextProvider:
     async def estimate_max_cost_microusd(self, request: GenerationRequest) -> int:
         return 0
 
+    async def health_check(self) -> dict[str, str | bool]:
+        """Non-billable local daemon/model availability check; never runs inference."""
+        timeout = httpx.Timeout(2.5, connect=1.0)
+        try:
+            async with httpx.AsyncClient(timeout=timeout, transport=self.transport) as client:
+                response = await client.get(f"{self.base_url}/api/tags")
+            if response.status_code >= 500 or response.status_code in (408, 425, 429):
+                return {"status": "unavailable", "model_available": False}
+            if response.status_code >= 400:
+                return {"status": "unavailable", "model_available": False}
+            data = response.json()
+            models = data.get("models", []) if isinstance(data, dict) else []
+            installed = any(
+                isinstance(item, dict)
+                and (item.get("name") == self.model or item.get("model") == self.model)
+                for item in models
+            )
+            return {
+                "status": "healthy" if installed else "degraded",
+                "model_available": installed,
+            }
+        except (httpx.HTTPError, ValueError, TypeError):
+            return {"status": "unavailable", "model_available": False}
+
     async def submit(self, request: GenerationRequest) -> GenerationResult:
         if request.modality != "text":
             raise ProviderRejectedError("Ollama Qwen adapter supports text generation only.")

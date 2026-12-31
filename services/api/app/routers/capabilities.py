@@ -50,13 +50,16 @@ def get_language_capabilities() -> dict:
 
 
 @router.get("/providers")
-def get_provider_capabilities() -> dict:
+async def get_provider_capabilities() -> dict:
     registered = provider_registry.list_descriptors()
+    health = await provider_registry.health_snapshot()
+    health_by_id = {item["provider_id"]: item for item in health}
     descriptors = [
         {
             **asdict(item),
             "registration_status": "registered_enabled",
-            "runtime_health": "not_probed",
+            "runtime_health": health_by_id.get(item.provider_id, {}).get("status", "not_probed"),
+            "health_model_available": health_by_id.get(item.provider_id, {}).get("model_available", False),
         }
         for item in registered
     ]
@@ -65,8 +68,9 @@ def get_provider_capabilities() -> dict:
         "providers": descriptors,
         "registered_count": len(descriptors),
         "runtime_observability": {
-            "health_probe_supported": False,
-            "health_probe_note": "Provider adapters do not yet expose a common non-billable health-check contract; no live provider requests are made by this endpoint.",
+            "health_probe_supported": any(item.get("status") != "not_supported" for item in health),
+            "health_probe_note": "Only adapters explicitly marked as non-billable are probed; probes never submit generation requests.",
+            "health_results": health,
             "registered_primary": counts["primary"],
             "registered_standby": counts["standby"],
             "unfilled_primary_slots": max(0, MAX_PRIMARY_PROVIDERS - counts["primary"]),

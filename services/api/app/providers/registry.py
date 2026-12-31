@@ -1,4 +1,6 @@
 """Allowlisted provider registry with explicit primary/standby capacity."""
+import asyncio
+
 from app.config import settings
 from app.providers.base import GenerationProvider, Modality, ProviderDescriptor
 
@@ -43,6 +45,28 @@ class ProviderRegistry:
             and modality in provider.descriptor.modalities
             and (not provider.descriptor.supported_languages or language in provider.descriptor.supported_languages)
         ]
+
+    async def health_snapshot(self) -> list[dict[str, str | bool]]:
+        """Probe only adapters that explicitly guarantee a non-billable health check."""
+        async def probe(provider: GenerationProvider) -> dict[str, str | bool]:
+            descriptor = provider.descriptor
+            checker = getattr(provider, "health_check", None)
+            if not callable(checker) or not getattr(provider, "health_check_non_billable", False):
+                return {"provider_id": descriptor.provider_id, "status": "not_supported"}
+            try:
+                result = await asyncio.wait_for(checker(), timeout=3.0)
+                status = result.get("status") if isinstance(result, dict) else None
+                if status not in {"healthy", "degraded", "unavailable"}:
+                    status = "unavailable"
+                return {
+                    "provider_id": descriptor.provider_id,
+                    "status": status,
+                    "model_available": bool(result.get("model_available", False)),
+                }
+            except Exception:
+                return {"provider_id": descriptor.provider_id, "status": "unavailable"}
+
+        return await asyncio.gather(*(probe(provider) for provider in self._providers.values()))
 
     def counts(self) -> dict[str, int]:
         return {

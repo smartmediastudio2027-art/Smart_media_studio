@@ -283,3 +283,35 @@ def test_budget_denied_paid_primary_can_fall_back_to_free_standby():
     assert result.provider_id == "free-fallback"
     assert primary.calls == 0
     assert standby.calls == 1
+
+
+def test_registry_health_snapshot_only_calls_explicit_non_billable_probes():
+    class ProbeProvider:
+        def __init__(self, descriptor, status, supported=True):
+            self.descriptor = descriptor
+            self.status = status
+            self.health_check_non_billable = supported
+            self.calls = 0
+
+        async def health_check(self):
+            self.calls += 1
+            return {"status": self.status, "model_available": self.status == "healthy"}
+
+    registry = ProviderRegistry()
+    healthy = ProbeProvider(ProviderDescriptor(
+        "probe-healthy", "Probe healthy", ("text",),
+        pricing_model="free", commercial_use_verified=True, enabled=True,
+    ), "healthy")
+    unsupported = ProbeProvider(ProviderDescriptor(
+        "probe-unsupported", "Probe unsupported", ("text",),
+        pricing_model="free", commercial_use_verified=True, enabled=True, tier="standby",
+    ), "healthy", supported=False)
+    registry.register(healthy)
+    registry.register(unsupported)
+    result = asyncio.run(registry.health_snapshot())
+    by_id = {item["provider_id"]: item for item in result}
+    assert by_id["probe-healthy"]["status"] == "healthy"
+    assert by_id["probe-healthy"]["model_available"] is True
+    assert by_id["probe-unsupported"]["status"] == "not_supported"
+    assert healthy.calls == 1
+    assert unsupported.calls == 0
