@@ -201,3 +201,45 @@ def test_private_asset_health_endpoint_includes_decode_integrity(client, monkeyp
         headers={"Authorization": f"Bearer {other}"},
     )
     assert hidden.status_code == 404
+
+
+def test_private_asset_health_check_is_rate_limited(client, monkeypatch, tmp_path):
+    from app.quality_control import QualityInput
+    from app.routers import quality as quality_routes
+    from test_health import register_and_login
+
+    monkeypatch.setattr("app.routers.media.settings.media_storage_path", str(tmp_path))
+    monkeypatch.setattr("app.routers.quality.settings.media_storage_path", str(tmp_path))
+    monkeypatch.setattr(
+        quality_routes, "probe_media",
+        lambda path, modality: QualityInput(
+            modality="image", width=1080, height=1920,
+            measurement_source="external_probe",
+        ),
+    )
+    monkeypatch.setattr(
+        quality_routes, "verify_media_integrity",
+        lambda path, modality, duration=None: {
+            "passed": True, "method": "ffmpeg_full_decode",
+            "coverage_percent": 100, "sampled_seconds": None, "limitations": [],
+        },
+    )
+    calls = []
+    monkeypatch.setattr(
+        quality_routes, "enforce_rate_limit",
+        lambda request, scope, identity, limit, window: calls.append(
+            (scope, identity, limit, window)
+        ),
+    )
+    token = register_and_login(client, "asset-health-limit@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    uploaded = client.post(
+        "/api/v1/media", headers=headers,
+        files={"file": ("portrait.png", b"\\x89PNG\\r\\n\\x1a\\nmock", "image/png")},
+    )
+    assert uploaded.status_code == 201
+    response = client.post(f"/api/v1/quality/assets/{uploaded.json()['id']}", headers=headers)
+    assert response.status_code == 200
+    assert len(calls) == 1
+    assert calls[0][0] == "media-health-check"
+    assert calls[0][2:] == (5, 600)
