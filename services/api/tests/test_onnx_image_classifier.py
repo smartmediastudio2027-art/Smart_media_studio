@@ -103,7 +103,7 @@ def test_classifier_runs_local_cpu_session_and_returns_unsafe_score(tmp_path, mo
 
     image = tmp_path / "frame.jpg"
     image.write_bytes(b"image")
-    assert classifier.predict_unsafe_score(image) == pytest.approx(0.9)
+    assert abs(classifier.predict_unsafe_score(image) - 0.9) < 1e-9
 
 
 def test_classifier_rejects_unexpected_model_input_contract(tmp_path, monkeypatch):
