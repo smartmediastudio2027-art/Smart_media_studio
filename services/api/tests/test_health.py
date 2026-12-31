@@ -133,3 +133,15 @@ def test_media_rejects_unsupported_content_type(client, monkeypatch, tmp_path):
         files={"file": ("payload.exe", b"nope", "application/x-msdownload")},
     )
     assert response.status_code == 415
+
+
+def test_media_rejects_mismatched_file_signature(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    token = register_and_login(client, "media-spoof@example.com")
+    response = client.post(
+        "/api/v1/media",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("fake.png", b"this is not a png", "image/png")},
+    )
+    assert response.status_code == 415
+    assert list(tmp_path.iterdir()) == []
