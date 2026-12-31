@@ -125,3 +125,62 @@ def test_expired_job_fails_after_attempt_budget(client):
         assert failed.finished_at is not None
     finally:
         db.close()
+
+
+def test_worker_renews_and_finishes_only_its_live_lease(client):
+    from datetime import datetime, timedelta, timezone
+    from app.job_queue import claim_next_job, finish_job, renew_lease
+    from app.models import GenerationJob
+    from conftest import TestingSession
+
+    token = register_and_login(client, "generation-worker-ownership@example.com")
+    headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": "worker-job-0003"}
+    project = client.post("/api/v1/projects", headers=headers, json={"name": "کنترل مالکیت worker"}).json()
+    response = client.post("/api/v1/generation-jobs", headers=headers, json={
+        "project_id": project["id"], "modality": "text", "prompt": "آزمون مالکیت", "language": "fa",
+    })
+    job_id = response.json()["id"]
+    now = datetime.now(timezone.utc)
+    db = TestingSession()
+    try:
+        claimed = claim_next_job(db, "worker-owner", lease_seconds=10, now=now)
+        assert claimed is not None and claimed.id == job_id
+        assert renew_lease(db, job_id, "worker-owner", lease_seconds=20, now=now + timedelta(seconds=5))
+        assert not renew_lease(db, job_id, "worker-intruder", lease_seconds=20, now=now + timedelta(seconds=6))
+        assert not finish_job(db, job_id, "worker-intruder", succeeded=True, now=now + timedelta(seconds=7))
+        assert finish_job(
+            db, job_id, "worker-owner", succeeded=True,
+            provider_id="test-provider", provider_job_id="provider-job-1",
+            now=now + timedelta(seconds=8),
+        )
+        finished = db.get(GenerationJob, job_id)
+        assert finished.status == "succeeded"
+        assert finished.provider_id == "test-provider"
+        assert finished.provider_job_id == "provider-job-1"
+        assert finished.finished_at is not None
+        assert finished.claimed_by is None
+    finally:
+        db.close()
+
+
+def test_worker_cannot_finish_after_lease_expiry(client):
+    from datetime import datetime, timedelta, timezone
+    from app.job_queue import claim_next_job, finish_job
+    from app.models import GenerationJob
+    from conftest import TestingSession
+
+    token = register_and_login(client, "generation-worker-expired@example.com")
+    headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": "worker-job-0004"}
+    project = client.post("/api/v1/projects", headers=headers, json={"name": "قفل منقضی"}).json()
+    response = client.post("/api/v1/generation-jobs", headers=headers, json={
+        "project_id": project["id"], "modality": "text", "prompt": "آزمون انقضا", "language": "fa",
+    })
+    job_id = response.json()["id"]
+    now = datetime.now(timezone.utc)
+    db = TestingSession()
+    try:
+        assert claim_next_job(db, "worker-expired", lease_seconds=5, now=now) is not None
+        assert not finish_job(db, job_id, "worker-expired", succeeded=True, now=now + timedelta(seconds=6))
+        assert db.get(GenerationJob, job_id).status == "running"
+    finally:
+        db.close()
