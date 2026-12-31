@@ -14,8 +14,9 @@ router = APIRouter(prefix="/auth", tags=["authentication"])
 
 @router.post("/register", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
 def register(payload: UserCreate, request: Request, db: Session = Depends(get_db)) -> User:
-    enforce_rate_limit(request, "register", "registration", 5, 3600)
     email = str(payload.email).strip().lower()
+    enforce_rate_limit(request, "register-global", "registration", 60, 3600)
+    enforce_rate_limit(request, "register-email", email, 3, 3600)
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(status_code=409, detail="این ایمیل قبلاً ثبت شده است.")
     user = User(email=email, password_hash=hash_password(payload.password))
