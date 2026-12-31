@@ -110,7 +110,7 @@ def test_persist_text_output_creates_owner_private_utf8_asset(client, monkeypatc
         assert saved is not None
         assert saved.owner_id == user.id
         assert saved.mime_type == "text/plain"
-        assert saved.original_filename == "generation-job-123.txt"
+        assert saved.original_filename == "generation-job-1234.txt"
         assert output_path.read_text(encoding="utf-8") == "سلام، این یک خروجی آزمایشی است."
         assert saved.size_bytes == output_path.stat().st_size
     finally:
