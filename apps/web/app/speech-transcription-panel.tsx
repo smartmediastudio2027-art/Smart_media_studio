@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Locale } from "../lib/i18n/locales";
 
 type MediaAsset = {
@@ -28,12 +28,12 @@ const copy: Record<Locale, {
   noAudio: string; selectAudio: string; transcript: string; speed: string;
   pass: string; review: string; notice: string; error: string;
 }> = {
-  fa: { title: "تبدیل گفتار فارسی به متن", segments: "قطعه‌های زمان‌بندی‌شده", editTranscript: "متن را در صورت نیاز اصلاح کنید", reviewTranscript: "ارزیابی متن اصلاح‌شده", reviewing: "در حال ارزیابی…", exportSrt: "دریافت زیرنویس SRT", cueText: "متن زیرنویس", cueHelp: "برای خروجی SRT، متن هر قطعه را در همین بخش اصلاح کنید؛ اصلاح کادر بالایی به‌تنهایی متن قطعه‌ها را تغییر نمی‌دهد.", intro: "فایل صوتی بارگذاری‌شده را با موتور محلی بررسی کنید؛ نتیجه خودکار است و نیاز به بازبینی دارد.", choose: "انتخاب فایل صوتی", run: "تبدیل و ارزیابی", running: "در حال پردازش…", noAudio: "ابتدا یک فایل صوتی بارگذاری کنید.", selectAudio: "یک فایل صوتی انتخاب کنید", transcript: "متن تشخیص‌داده‌شده", speed: "سرعت گفتار تخمینی", pass: "بررسی اولیه مناسب", review: "نیازمند بازبینی", notice: "تشخیص خودکار ممکن است اشتباه داشته باشد؛ به‌ویژه نام‌ها و اصطلاحات حقوقی را کنترل کنید.", error: "پردازش انجام نشد." },
-  en: { title: "Persian speech to text", segments: "Timestamped segments", editTranscript: "Edit the transcript if needed", reviewTranscript: "Evaluate corrected transcript", reviewing: "Evaluating…", exportSrt: "Download SRT subtitles", cueText: "Subtitle text", cueHelp: "Edit each cue here before exporting SRT. Editing the transcript above does not automatically rewrite timed cues.", intro: "Transcribe an uploaded audio file locally. Automatic results require review.", choose: "Choose audio", run: "Transcribe and check", running: "Processing…", noAudio: "Upload an audio file first.", selectAudio: "Select an audio file", transcript: "Recognized transcript", speed: "Estimated speech rate", pass: "Initial checks passed", review: "Review required", notice: "Automatic transcription can be wrong. Check names and specialist terms.", error: "Processing failed." },
-  ar: { title: "تحويل الكلام الفارسي إلى نص", segments: "المقاطع مع التوقيت", editTranscript: "عدّل النص عند الحاجة", reviewTranscript: "تقييم النص المصحح", reviewing: "جارٍ التقييم…", exportSrt: "تنزيل ترجمة SRT", cueText: "نص الترجمة", cueHelp: "عدّل نص كل مقطع هنا قبل تصدير SRT؛ تعديل النص أعلاه لا يغيّر المقاطع الموقّتة تلقائياً.", intro: "حوّل ملفاً صوتياً مرفوعاً محلياً؛ النتيجة الآلية تحتاج إلى مراجعة.", choose: "اختر ملفاً صوتياً", run: "تحويل وفحص", running: "جارٍ المعالجة…", noAudio: "ارفع ملفاً صوتياً أولاً.", selectAudio: "اختر ملفاً صوتياً", transcript: "النص المتعرّف عليه", speed: "سرعة الكلام المقدّرة", pass: "اجتاز الفحص الأولي", review: "يتطلب المراجعة", notice: "قد يحتوي التفريغ الآلي على أخطاء؛ راجع الأسماء والمصطلحات.", error: "فشلت المعالجة." },
-  tr: { title: "Farsça konuşmayı metne çevir", segments: "Zaman damgalı bölümler", editTranscript: "Gerekirse metni düzenleyin", reviewTranscript: "Düzeltilmiş metni değerlendir", reviewing: "Değerlendiriliyor…", exportSrt: "SRT altyazısını indir", cueText: "Altyazı metni", cueHelp: "SRT dışa aktarmadan önce her altyazı parçasını burada düzenleyin.", intro: "Yüklenen ses dosyasını yerel olarak yazıya dökün. Otomatik sonuç gözden geçirilmelidir.", choose: "Ses dosyası seç", run: "Dönüştür ve denetle", running: "İşleniyor…", noAudio: "Önce bir ses dosyası yükleyin.", selectAudio: "Bir ses dosyası seçin", transcript: "Tanınan metin", speed: "Tahmini konuşma hızı", pass: "İlk kontroller başarılı", review: "İnceleme gerekli", notice: "Otomatik döküm hatalı olabilir; adları ve terimleri kontrol edin.", error: "İşlem başarısız." },
-  de: { title: "Persische Sprache zu Text", segments: "Zeitmarkierte Abschnitte", editTranscript: "Text bei Bedarf bearbeiten", reviewTranscript: "Korrigierten Text prüfen", reviewing: "Wird geprüft…", exportSrt: "SRT-Untertitel herunterladen", cueText: "Untertiteltext", cueHelp: "Bearbeiten Sie jeden Untertitelabschnitt hier vor dem SRT-Export.", intro: "Eine hochgeladene Audiodatei lokal transkribieren. Automatische Ergebnisse müssen geprüft werden.", choose: "Audiodatei wählen", run: "Transkribieren und prüfen", running: "Wird verarbeitet…", noAudio: "Bitte zuerst eine Audiodatei hochladen.", selectAudio: "Audiodatei auswählen", transcript: "Erkannter Text", speed: "Geschätzte Sprechgeschwindigkeit", pass: "Erste Prüfung bestanden", review: "Überprüfung erforderlich", notice: "Automatische Transkription kann Fehler enthalten. Namen und Fachbegriffe prüfen.", error: "Verarbeitung fehlgeschlagen." },
-  fr: { title: "Transcription du persan", segments: "Segments horodatés", editTranscript: "Modifiez le texte si nécessaire", reviewTranscript: "Évaluer le texte corrigé", reviewing: "Évaluation…", exportSrt: "Télécharger les sous-titres SRT", cueText: "Texte du sous-titre", cueHelp: "Modifiez chaque segment ici avant l’export SRT.", intro: "Transcrivez localement un fichier audio envoyé. Le résultat automatique doit être vérifié.", choose: "Choisir un fichier audio", run: "Transcrire et vérifier", running: "Traitement…", noAudio: "Veuillez d’abord importer un fichier audio.", selectAudio: "Sélectionner un fichier audio", transcript: "Texte reconnu", speed: "Débit estimé", pass: "Contrôle initial réussi", review: "Vérification nécessaire", notice: "La transcription automatique peut comporter des erreurs. Vérifiez les noms et les termes.", error: "Échec du traitement." },
+  fa: { title: "تبدیل گفتار فارسی به متن", segments: "قطعه‌های زمان‌بندی‌شده", editTranscript: "متن را در صورت نیاز اصلاح کنید", reviewTranscript: "ارزیابی متن اصلاح‌شده", reviewing: "در حال ارزیابی…", exportSrt: "دریافت زیرنویس SRT", cueText: "متن زیرنویس", cueHelp: "برای خروجی SRT، متن هر قطعه را در همین بخش اصلاح کنید؛ اصلاح کادر بالایی به‌تنهایی متن قطعه‌ها را تغییر نمی‌دهد.", intro: "فایل صوتی بارگذاری‌شده را با موتور محلی بررسی کنید؛ نتیجه خودکار است و نیاز به بازبینی دارد.", choose: "انتخاب فایل صوتی", run: "تبدیل و ارزیابی", running: "در حال پردازش…", noAudio: "ابتدا یک فایل صوتی بارگذاری کنید.", selectAudio: "یک فایل صوتی انتخاب کنید", transcript: "متن تشخیص‌داده‌شده", speed: "سرعت گفتار تخمینی", pass: "بررسی اولیه مناسب", review: "نیازمند بازبینی", notice: "تشخیص خودکار ممکن است اشتباه داشته باشد؛ به‌ویژه نام‌ها و اصطلاحات حقوقی را کنترل کنید.", error: "پردازش انجام نشد.", preview: "پیش‌نمایش ویدئو و زیرنویس", chooseVideo: "انتخاب ویدئو", syncNote: "برای هماهنگی دقیق، صدای ویدئو و فایل صوتیِ تبدیل‌شده باید از یک نقطه شروع شده باشند.", previewError: "پیش‌نمایش ویدئو بارگذاری نشد.", jump: "رفتن به این بخش" },
+  en: { title: "Persian speech to text", segments: "Timestamped segments", editTranscript: "Edit the transcript if needed", reviewTranscript: "Evaluate corrected transcript", reviewing: "Evaluating…", exportSrt: "Download SRT subtitles", cueText: "Subtitle text", cueHelp: "Edit each cue here before exporting SRT. Editing the transcript above does not automatically rewrite timed cues.", intro: "Transcribe an uploaded audio file locally. Automatic results require review.", choose: "Choose audio", run: "Transcribe and check", running: "Processing…", noAudio: "Upload an audio file first.", selectAudio: "Select an audio file", transcript: "Recognized transcript", speed: "Estimated speech rate", pass: "Initial checks passed", review: "Review required", notice: "Automatic transcription can be wrong. Check names and specialist terms.", error: "Processing failed.", preview: "Video and subtitle preview", chooseVideo: "Choose video", syncNote: "For accurate sync, the video audio and the transcribed audio must share the same starting point.", previewError: "The video preview could not be loaded.", jump: "Jump to cue" },
+  ar: { title: "تحويل الكلام الفارسي إلى نص", segments: "المقاطع مع التوقيت", editTranscript: "عدّل النص عند الحاجة", reviewTranscript: "تقييم النص المصحح", reviewing: "جارٍ التقييم…", exportSrt: "تنزيل ترجمة SRT", cueText: "نص الترجمة", cueHelp: "عدّل نص كل مقطع هنا قبل تصدير SRT؛ تعديل النص أعلاه لا يغيّر المقاطع الموقّتة تلقائياً.", intro: "حوّل ملفاً صوتياً مرفوعاً محلياً؛ النتيجة الآلية تحتاج إلى مراجعة.", choose: "اختر ملفاً صوتياً", run: "تحويل وفحص", running: "جارٍ المعالجة…", noAudio: "ارفع ملفاً صوتياً أولاً.", selectAudio: "اختر ملفاً صوتياً", transcript: "النص المتعرّف عليه", speed: "سرعة الكلام المقدّرة", pass: "اجتاز الفحص الأولي", review: "يتطلب المراجعة", notice: "قد يحتوي التفريغ الآلي على أخطاء؛ راجع الأسماء والمصطلحات.", error: "فشلت المعالجة.", preview: "معاينة الفيديو والترجمة", chooseVideo: "اختر فيديو", syncNote: "للمزامنة الدقيقة، يجب أن يبدأ صوت الفيديو والصوت الذي تم تفريغه من النقطة نفسها.", previewError: "تعذر تحميل معاينة الفيديو.", jump: "انتقل إلى المقطع" },
+  tr: { title: "Farsça konuşmayı metne çevir", segments: "Zaman damgalı bölümler", editTranscript: "Gerekirse metni düzenleyin", reviewTranscript: "Düzeltilmiş metni değerlendir", reviewing: "Değerlendiriliyor…", exportSrt: "SRT altyazısını indir", cueText: "Altyazı metni", cueHelp: "SRT dışa aktarmadan önce her altyazı parçasını burada düzenleyin.", intro: "Yüklenen ses dosyasını yerel olarak yazıya dökün. Otomatik sonuç gözden geçirilmelidir.", choose: "Ses dosyası seç", run: "Dönüştür ve denetle", running: "İşleniyor…", noAudio: "Önce bir ses dosyası yükleyin.", selectAudio: "Bir ses dosyası seçin", transcript: "Tanınan metin", speed: "Tahmini konuşma hızı", pass: "İlk kontroller başarılı", review: "İnceleme gerekli", notice: "Otomatik döküm hatalı olabilir; adları ve terimleri kontrol edin.", error: "İşlem başarısız.", preview: "Video ve altyazı önizlemesi", chooseVideo: "Video seç", syncNote: "Doğru eşitleme için video sesi ve yazıya dökülen ses aynı noktadan başlamalıdır.", previewError: "Video önizlemesi yüklenemedi.", jump: "Altyazıya git" },
+  de: { title: "Persische Sprache zu Text", segments: "Zeitmarkierte Abschnitte", editTranscript: "Text bei Bedarf bearbeiten", reviewTranscript: "Korrigierten Text prüfen", reviewing: "Wird geprüft…", exportSrt: "SRT-Untertitel herunterladen", cueText: "Untertiteltext", cueHelp: "Bearbeiten Sie jeden Untertitelabschnitt hier vor dem SRT-Export.", intro: "Eine hochgeladene Audiodatei lokal transkribieren. Automatische Ergebnisse müssen geprüft werden.", choose: "Audiodatei wählen", run: "Transkribieren und prüfen", running: "Wird verarbeitet…", noAudio: "Bitte zuerst eine Audiodatei hochladen.", selectAudio: "Audiodatei auswählen", transcript: "Erkannter Text", speed: "Geschätzte Sprechgeschwindigkeit", pass: "Erste Prüfung bestanden", review: "Überprüfung erforderlich", notice: "Automatische Transkription kann Fehler enthalten. Namen und Fachbegriffe prüfen.", error: "Verarbeitung fehlgeschlagen.", preview: "Video- und Untertitelvorschau", chooseVideo: "Video auswählen", syncNote: "Für eine genaue Synchronisierung müssen Videoton und transkribiertes Audio am selben Punkt beginnen.", previewError: "Die Videovorschau konnte nicht geladen werden.", jump: "Zu diesem Cue springen" },
+  fr: { title: "Transcription du persan", segments: "Segments horodatés", editTranscript: "Modifiez le texte si nécessaire", reviewTranscript: "Évaluer le texte corrigé", reviewing: "Évaluation…", exportSrt: "Télécharger les sous-titres SRT", cueText: "Texte du sous-titre", cueHelp: "Modifiez chaque segment ici avant l’export SRT.", intro: "Transcrivez localement un fichier audio envoyé. Le résultat automatique doit être vérifié.", choose: "Choisir un fichier audio", run: "Transcrire et vérifier", running: "Traitement…", noAudio: "Veuillez d’abord importer un fichier audio.", selectAudio: "Sélectionner un fichier audio", transcript: "Texte reconnu", speed: "Débit estimé", pass: "Contrôle initial réussi", review: "Vérification nécessaire", notice: "La transcription automatique peut comporter des erreurs. Vérifiez les noms et les termes.", error: "Échec du traitement.", preview: "Aperçu vidéo et sous-titres", chooseVideo: "Choisir une vidéo", syncNote: "Pour une synchronisation précise, l’audio vidéo et l’audio transcrit doivent commencer au même point.", previewError: "Impossible de charger l’aperçu vidéo.", jump: "Aller à ce segment" },
 };
 
 export default function SpeechTranscriptionPanel({ locale, media }: { locale: Locale; media: MediaAsset[] }) {
@@ -46,6 +46,12 @@ export default function SpeechTranscriptionPanel({ locale, media }: { locale: Lo
   const [draft, setDraft] = useState("");
   const [reviewBusy, setReviewBusy] = useState(false);
   const [editedSegments, setEditedSegments] = useState<Array<{ start_seconds: number; end_seconds: number; text: string }>>([]);
+  const videoFiles = useMemo(() => media.filter((asset) => asset.mime_type.startsWith("video/")), [media]);
+  const [videoAssetId, setVideoAssetId] = useState("");
+  const [playbackTime, setPlaybackTime] = useState(0);
+  const [previewError, setPreviewError] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const activeCue = editedSegments.find((segment) => playbackTime >= segment.start_seconds && playbackTime < segment.end_seconds && segment.text.trim());
 
   async function transcribe() {
     if (!assetId || busy) return;
@@ -101,6 +107,12 @@ export default function SpeechTranscriptionPanel({ locale, media }: { locale: Lo
     }
   }
 
+  function jumpToCue(seconds: number) {
+    if (!videoRef.current) return;
+    videoRef.current.currentTime = Math.max(0, seconds);
+    void videoRef.current.play().catch(() => undefined);
+  }
+
   function updateSegment(index: number, text: string) {
     setEditedSegments((current) => current.map((segment, i) => i === index ? { ...segment, text } : segment));
   }
@@ -154,12 +166,29 @@ export default function SpeechTranscriptionPanel({ locale, media }: { locale: Lo
       <label className="speech-edit-label" htmlFor="speech-corrected-transcript">{strings.editTranscript}</label>
       <textarea id="speech-corrected-transcript" className="speech-edit-area" dir="rtl" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={30000} />
       <button type="button" className="speech-review-button" disabled={!draft.trim() || reviewBusy} onClick={() => void reviewCorrectedTranscript()}>{reviewBusy ? strings.reviewing : strings.reviewTranscript}</button>
+      {videoFiles.length > 0 && editedSegments.length > 0 && <div className="speech-video-preview">
+        <h3>{strings.preview}</h3>
+        <label className="speech-edit-label" htmlFor="speech-video-asset">{strings.chooseVideo}</label>
+        <select id="speech-video-asset" className="speech-video-select" value={videoAssetId} onChange={(event) => { setVideoAssetId(event.target.value); setPlaybackTime(0); setPreviewError(false); }}>
+          <option value="">{strings.selectAudio}</option>
+          {videoFiles.map((asset) => <option key={asset.id} value={asset.id}>{asset.filename}</option>)}
+        </select>
+        {videoAssetId && !previewError && <div className="speech-video-frame">
+          <video ref={videoRef} src={"/api/media/" + videoAssetId + "/preview"} controls playsInline preload="metadata"
+            onTimeUpdate={(event) => setPlaybackTime(event.currentTarget.currentTime)}
+            onSeeked={(event) => setPlaybackTime(event.currentTarget.currentTime)}
+            onError={() => setPreviewError(true)} />
+          {activeCue && <div className="speech-video-caption" dir="auto">{activeCue.text}</div>}
+        </div>}
+        {previewError && <p className="notice" role="alert">{strings.previewError}</p>}
+        <p className="muted">{strings.syncNote}</p>
+      </div>}
       {editedSegments.length > 0 && <div className="speech-segments">
         <h3>{strings.segments}</h3>
         <p className="muted">{strings.cueHelp}</p>
         <ol dir="rtl">
           {editedSegments.map((segment, index) => <li key={index}>
-            <span className="speech-segment-time">{segment.start_seconds.toFixed(2)}s – {segment.end_seconds.toFixed(2)}s</span>
+            <button type="button" className="speech-cue-jump" onClick={() => jumpToCue(segment.start_seconds)}>{strings.jump}: {segment.start_seconds.toFixed(2)}s – {segment.end_seconds.toFixed(2)}s</button>
             <label className="speech-edit-label" htmlFor={"speech-segment-" + index}>{strings.cueText} {index + 1}</label>
             <textarea id={"speech-segment-" + index} className="speech-edit-area speech-cue-area" dir="rtl" value={segment.text} onChange={(event) => updateSegment(index, event.target.value)} maxLength={4000} />
           </li>)}
