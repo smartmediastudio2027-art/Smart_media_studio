@@ -67,3 +67,33 @@ def test_orchestrator_round_robins_healthy_primary_providers():
 def test_orchestrator_rejects_nonpositive_concurrency():
     with pytest.raises(ValueError):
         GenerationOrchestrator(ProviderRegistry(), max_concurrent_jobs=0)
+
+def test_orchestrator_times_out_slow_primary_and_fails_over():
+    @dataclass
+    class SlowProvider:
+        descriptor: ProviderDescriptor
+        calls: int = 0
+
+        async def submit(self, request):
+            self.calls += 1
+            await asyncio.sleep(0.05)
+            return GenerationResult(self.descriptor.provider_id, "slow-job", "succeeded")
+
+    registry = ProviderRegistry()
+    primary = SlowProvider(ProviderDescriptor("slow-primary", "Slow primary", ("video",), enabled=True))
+    standby = FakeProvider(ProviderDescriptor("fast-standby", "Fast standby", ("video",), enabled=True, tier="standby"))
+    registry.register(primary)
+    registry.register(standby)
+    orchestrator = GenerationOrchestrator(registry, provider_timeout_seconds=0.005)
+    request = GenerationRequest("project-1", "video", "test", "fa")
+
+    result = asyncio.run(orchestrator.submit(request))
+
+    assert result.provider_id == "fast-standby"
+    assert primary.calls == 1
+    assert standby.calls == 1
+
+
+def test_orchestrator_rejects_nonpositive_provider_timeout():
+    with pytest.raises(ValueError, match="provider_timeout_seconds"):
+        GenerationOrchestrator(ProviderRegistry(), provider_timeout_seconds=0)
