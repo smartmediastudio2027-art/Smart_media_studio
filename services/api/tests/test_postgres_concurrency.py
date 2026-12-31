@@ -82,3 +82,75 @@ def test_two_workers_cannot_claim_the_same_job_concurrently():
             db.commit()
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+def test_concurrent_paid_reservations_cannot_exceed_monthly_budget():
+    from app.budget import BudgetExceededError, reserve_max_cost, set_monthly_budget
+
+    engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+    Base.metadata.create_all(bind=engine)
+    Session = sessionmaker(bind=engine, expire_on_commit=False)
+    suffix = str(uuid4())
+    owner_id = str(uuid4())
+    project_id = str(uuid4())
+    job_ids = [str(uuid4()), str(uuid4())]
+
+    try:
+        with Session() as db:
+            db.add(User(id=owner_id, email=f"budget-{suffix}@example.test", password_hash="test"))
+            db.add(Project(id=project_id, owner_id=owner_id, name="budget-race-test"))
+            for index, job_id in enumerate(job_ids):
+                db.add(GenerationJob(
+                    id=job_id,
+                    owner_id=owner_id,
+                    project_id=project_id,
+                    idempotency_key=f"budget-{suffix}-{index}",
+                    request_fingerprint=str(index) * 64,
+                    modality="image",
+                    prompt="budget race test",
+                    language="fa",
+                    status="queued",
+                    attempts=0,
+                ))
+            db.commit()
+            set_monthly_budget(db, owner_id, 500_000)
+
+        for index, job_id in enumerate(job_ids):
+            with Session() as db:
+                claimed = claim_next_job(db, f"budget-worker-{index}", job_id=job_id)
+                assert claimed is not None
+
+        barrier = Barrier(2)
+
+        def reserve(index):
+            with Session() as db:
+                barrier.wait(timeout=10)
+                try:
+                    reserve_max_cost(
+                        db,
+                        job_id=job_ids[index],
+                        owner_id=owner_id,
+                        provider_id="test-paid-provider",
+                        max_cost_microusd=400_000,
+                    )
+                    return True
+                except BudgetExceededError:
+                    db.rollback()
+                    return False
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(reserve, [0, 1]))
+
+        assert sorted(results) == [False, True]
+        with Session() as db:
+            budget = db.query(__import__("app.models", fromlist=["UserBudget"]).UserBudget).filter_by(
+                owner_id=owner_id
+            ).one()
+            assert budget.reserved_microusd == 400_000
+    finally:
+        with Session() as db:
+            db.query(GenerationJob).filter(GenerationJob.id.in_(job_ids)).delete(synchronize_session=False)
+            db.query(Project).filter_by(id=project_id).delete()
+            db.query(User).filter_by(id=owner_id).delete()
+            db.commit()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
