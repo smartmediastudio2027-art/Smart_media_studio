@@ -7,8 +7,9 @@ from conftest import TestingSession
 from test_health import register_and_login
 
 
-def _create_job(client, email, key):
-    token = register_and_login(client, email)
+def _create_job(client, email, key, token=None):
+    if token is None:
+        token = register_and_login(client, email)
     headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": key}
     project = client.post(
         "/api/v1/projects", headers=headers, json={"name": "پروژه بودجه"}
@@ -53,7 +54,7 @@ def test_budget_api_is_private_and_zero_limit_blocks_paid_work(client):
 
 def test_reservations_prevent_monthly_budget_overspend(client):
     token, job_one = _create_job(client, "budget-reserve@example.com", "budget-reserve-0001")
-    _, job_two = _create_job(client, "budget-reserve@example.com", "budget-reserve-0002")
+    _, job_two = _create_job(client, "budget-reserve@example.com", "budget-reserve-0002", token=token)
     owner_id = _owner_id("budget-reserve@example.com")
     headers = {"Authorization": f"Bearer {token}"}
     assert client.put(
