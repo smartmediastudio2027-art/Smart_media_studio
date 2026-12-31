@@ -7,7 +7,8 @@ WORKDIR /src
 RUN git init \
     && git remote add origin https://github.com/ggml-org/whisper.cpp.git \
     && git fetch --depth 1 origin ${WHISPER_CPP_COMMIT} \
-    && git checkout FETCH_HEAD
+    && git checkout FETCH_HEAD \
+    && git submodule update --init --recursive
 RUN cmake -B build -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DBUILD_SHARED_LIBS=OFF \
     && cmake --build build --config Release --target whisper-cli -j2
 
