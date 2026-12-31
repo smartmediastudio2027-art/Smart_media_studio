@@ -23,13 +23,17 @@ class GenerationOrchestrator:
         max_concurrent_jobs: int = 5,
         failure_threshold: int = 2,
         cooldown_seconds: float = 60.0,
+        provider_timeout_seconds: float = 90.0,
     ) -> None:
         if max_concurrent_jobs < 1:
             raise ValueError("max_concurrent_jobs must be positive")
+        if provider_timeout_seconds <= 0:
+            raise ValueError("provider_timeout_seconds must be positive")
         self.registry = registry
         self._semaphore = asyncio.Semaphore(max_concurrent_jobs)
         self.failure_threshold = failure_threshold
         self.cooldown_seconds = cooldown_seconds
+        self.provider_timeout_seconds = provider_timeout_seconds
         self._circuits: dict[str, Circuit] = {}
         self._round_robin: dict[str, int] = {}
 
@@ -67,7 +71,7 @@ class GenerationOrchestrator:
                     continue
                 attempted.add(provider_id)
                 try:
-                    result = await provider.submit(request)
+                    result = await asyncio.wait_for(provider.submit(request), timeout=self.provider_timeout_seconds)
                     if result.status == "failed":
                         raise ProviderUnavailableError("Provider reported a failed generation.")
                     self._record_success(provider_id)
