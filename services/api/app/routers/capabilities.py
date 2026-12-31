@@ -59,7 +59,7 @@ def get_provider_capabilities() -> dict:
             "primary_target": MAX_PRIMARY_PROVIDERS,
             "standby_target": MAX_STANDBY_PROVIDERS,
             "registered": provider_registry.counts(),
-            "max_concurrent_generation_jobs": 5,
+            "max_concurrent_generation_jobs": 1 if settings.ollama_enabled else 5,
         },
         "spending_safety": {
             "paid_providers_enabled": settings.allow_paid_providers,
