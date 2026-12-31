@@ -60,7 +60,6 @@ def test_generation_job_summary_is_owner_scoped_and_counts_statuses(client):
     })
     assert first.status_code == 202 and second.status_code == 202
 
-    from app.job_queue import finish_job
     from conftest import TestingSession
     db = TestingSession()
     try:
