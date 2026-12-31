@@ -120,6 +120,7 @@ def renew_lease(
             GenerationJob.lease_expires_at > current,
         )
         .values(lease_expires_at=current + timedelta(seconds=lease_seconds), updated_at=current)
+        .execution_options(synchronize_session=False)
     )
     db.commit()
     return result.rowcount == 1
@@ -160,6 +161,7 @@ def finish_job(
             GenerationJob.lease_expires_at > current,
         )
         .values(**values)
+        .execution_options(synchronize_session=False)
     )
     db.commit()
     return result.rowcount == 1
