@@ -99,3 +99,41 @@ def test_orchestrator_does_not_fail_over_when_submission_timeout_is_ambiguous():
 def test_orchestrator_rejects_nonpositive_provider_timeout():
     with pytest.raises(ValueError, match="provider_timeout_seconds"):
         GenerationOrchestrator(ProviderRegistry(), provider_timeout_seconds=0)
+
+
+def test_registry_blocks_paid_provider_by_default():
+    registry = ProviderRegistry()
+    paid = FakeProvider(
+        ProviderDescriptor(
+            "paid-provider", "Paid provider", ("video",),
+            pricing_model="per_second", commercial_use_verified=True, enabled=True,
+        )
+    )
+    with pytest.raises(ValueError, match="Paid providers are disabled"):
+        registry.register(paid)
+
+
+def test_registry_allows_paid_provider_only_when_explicitly_enabled():
+    registry = ProviderRegistry(allow_paid_providers=True)
+    paid = FakeProvider(
+        ProviderDescriptor(
+            "approved-paid-provider", "Approved paid provider", ("video",),
+            pricing_model="per_second", commercial_use_verified=True, enabled=True,
+        )
+    )
+    registry.register(paid)
+    assert registry.counts() == {"primary": 1, "standby": 0}
+
+
+def test_registry_rejects_unknown_pricing_or_unverified_commercial_terms():
+    registry = ProviderRegistry()
+    unknown_price = FakeProvider(
+        ProviderDescriptor("unknown-price", "Unknown price", ("video",), commercial_use_verified=True, enabled=True)
+    )
+    unverified_rights = FakeProvider(
+        ProviderDescriptor("unverified-rights", "Unverified rights", ("video",), pricing_model="free", enabled=True)
+    )
+    with pytest.raises(ValueError, match="pricing must be verified"):
+        registry.register(unknown_price)
+    with pytest.raises(ValueError, match="commercial-use terms"):
+        registry.register(unverified_rights)
