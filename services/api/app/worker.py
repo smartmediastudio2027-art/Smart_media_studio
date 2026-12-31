@@ -37,6 +37,32 @@ WORKER_CONCURRENCY = min(5, max(1, int(os.getenv("WORKER_CONCURRENCY", "5"))))
 orchestrator = GenerationOrchestrator(provider_registry)
 
 
+def _persist_text_output(db, owner_id: str, job_id: str, output_text: str) -> tuple[MediaAsset, Path]:
+    encoded = output_text.encode("utf-8")
+    if not encoded or len(encoded) > 2_000_000:
+        raise ValueError("Generated text output is empty or exceeds the 2 MB limit.")
+    media_root = Path(settings.media_storage_path).resolve()
+    media_root.mkdir(parents=True, exist_ok=True)
+    stored_name = f"{uuid4().hex}.txt"
+    output_path = media_root / stored_name
+    temporary_path = media_root / f".{stored_name}.part"
+    try:
+        temporary_path.write_bytes(encoded)
+        temporary_path.replace(output_path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+    asset = MediaAsset(
+        owner_id=owner_id,
+        original_filename=f"generation-{job_id[:8]}.txt",
+        stored_filename=stored_name,
+        mime_type="text/plain",
+        size_bytes=len(encoded),
+    )
+    db.add(asset)
+    db.flush()
+    return asset, output_path
+
+
 def _renew_job_lease(job_id: str) -> bool:
     with SessionLocal() as db:
         return renew_lease(db, job_id, WORKER_ID, lease_seconds=LEASE_SECONDS)
@@ -175,28 +201,7 @@ async def process_one_job() -> bool:
         with SessionLocal() as db:
             output_asset_id = None
             if result.output_text is not None:
-                encoded = result.output_text.encode("utf-8")
-                if not encoded or len(encoded) > 2_000_000:
-                    raise ValueError("Generated text output is empty or exceeds the 2 MB limit.")
-                media_root = Path(settings.media_storage_path).resolve()
-                media_root.mkdir(parents=True, exist_ok=True)
-                stored_name = f"{uuid4().hex}.txt"
-                output_path = media_root / stored_name
-                temporary_path = media_root / f".{stored_name}.part"
-                try:
-                    temporary_path.write_bytes(encoded)
-                    temporary_path.replace(output_path)
-                finally:
-                    temporary_path.unlink(missing_ok=True)
-                asset = MediaAsset(
-                    owner_id=job_owner_id,
-                    original_filename=f"generation-{job_id[:8]}.txt",
-                    stored_filename=stored_name,
-                    mime_type="text/plain",
-                    size_bytes=len(encoded),
-                )
-                db.add(asset)
-                db.flush()
+                asset, output_path = _persist_text_output(db, job_owner_id, job_id, result.output_text)
                 output_asset_id = asset.id
             elif request.modality == "text" and result.status == "succeeded":
                 raise ValueError("Text provider reported success without a text output.")
