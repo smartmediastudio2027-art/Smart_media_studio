@@ -5,6 +5,7 @@ downloaded at runtime and this feature is disabled unless explicitly enabled.
 """
 import asyncio
 import json
+import math
 import shutil
 import tempfile
 from pathlib import Path
@@ -56,7 +57,7 @@ def parse_whisper_json(payload: dict[str, Any]) -> tuple[str, list[dict[str, Any
             end_seconds = _timestamp_seconds(str(end)) if isinstance(end, str) else float(end)
         except (TypeError, ValueError):
             continue
-        if start_seconds >= 0 and end_seconds > start_seconds:
+        if math.isfinite(start_seconds) and math.isfinite(end_seconds) and start_seconds >= 0 and end_seconds > start_seconds:
             segments.append({
                 "start_seconds": round(start_seconds, 3),
                 "end_seconds": round(end_seconds, 3),
@@ -116,7 +117,7 @@ async def transcribe_persian_audio(source: Path, settings) -> dict[str, Any]:
             duration = float(probe_out.strip())
         except ValueError as exc:
             raise ASRError("مدت فایل صوتی قابل تشخیص نیست.") from exc
-        if duration <= 0 or duration > max_duration:
+        if not math.isfinite(duration) or duration <= 0 or duration > max_duration:
             raise ASRError(f"مدت فایل باید حداکثر {max_duration} ثانیه باشد.")
 
         wav_path = work / "normalized.wav"
@@ -137,10 +138,15 @@ async def transcribe_persian_audio(source: Path, settings) -> dict[str, Any]:
         if code != 0 or not json_path.is_file():
             raise ASRError("موتور تشخیص گفتار نتوانست فایل را پردازش کند.")
         try:
+            if json_path.stat().st_size > 4 * 1024 * 1024:
+                raise ASRError("حجم خروجی تشخیص گفتار بیش از حد مجاز است.")
             payload = json.loads(json_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             raise ASRError("خروجی موتور تشخیص گفتار معتبر نیست.") from exc
         transcript, segments = parse_whisper_json(payload)
+        segments = [segment for segment in segments if segment["end_seconds"] <= duration + 0.25]
+        if not segments and transcript:
+            transcript = transcript[:30000]
         if not transcript:
             raise ASRError("گفتار قابل تشخیصی در فایل پیدا نشد.")
         return {
