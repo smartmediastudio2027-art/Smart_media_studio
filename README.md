@@ -144,7 +144,6 @@ Smart Media Studio
 مخزن اصلی: Smart_media_studio
 هدف نهایی: ساخت یک استودیوی هوشمند چندرسانه‌ای فارسی، امن، قابل توسعه و قابل عرضه تجاری.
 
-
 ---
 
 ## وضعیت پیاده‌سازی (۳۱ دسامبر ۲۰۲۶)
@@ -152,8 +151,6 @@ Smart Media Studio
 اسکلت وب فارسی و راست‌چین، API مبتنی بر FastAPI، ثبت‌نام و ورود با Argon2 و JWT کوتاه‌عمر، مدیریت پروژه با کنترل مالکیت سمت سرور، مهاجرت پایگاه داده با Alembic، محیط Docker Compose، مستندات توسعه و امنیت و گردش CI در مخزن اضافه شده‌اند. کتابخانه رسانه‌ای خصوصی با بارگذاری/دریافت/حذف فایل و کنترل مالکیت، محدودسازی نرخ ورود و ثبت‌نام با Redis، و مدیریت پروژه‌ها در نسخه توسعه اضافه شده‌اند. MFA، بازیابی حساب، اسکن بدافزار، سهمیه کل فضای ذخیره‌سازی، object storage و اتصال مدل‌های هوش مصنوعی هنوز باقی مانده‌اند.
 
 برای اجرای محلی به راهنمای `docs/DEVELOPMENT.md` مراجعه کنید. محدودیت‌های امنیتی فعلی در `docs/SECURITY.md` ثبت شده‌اند. هیچ سرویس پولی یا کلید API در این نسخه فعال نشده است.
-
-
 
 ### Per-user media storage quota
 
@@ -164,8 +161,8 @@ Smart Media Studio
 - Deleting a media asset releases its recorded capacity. This quota is a logical per-account limit; operators still need infrastructure-level disk monitoring and backups.
 
 ## بین‌المللی‌سازی
-محصول از نظر معماری چندزبانه طراحی می‌شود. فارسی زبان آغازین رابط کاربری است؛ انگلیسی، عربی، ترکی استانبولی، آلمانی و فرانسوی زبان‌های هدف هستند. زبان رابط کاربری مستقل از زبان متن، گفتار، زیرنویس و خروجی تولیدی خواهد بود. پشتیبانی واقعی هر زبان در موتورهای هوش مصنوعی باید جداگانه آزمایش شود و هنوز به معنی فعال‌بودن همه این زبان‌ها در نسخه فعلی نیست.
 
+محصول از نظر معماری چندزبانه طراحی می‌شود. فارسی زبان آغازین رابط کاربری است؛ انگلیسی، عربی، ترکی استانبولی، آلمانی و فرانسوی زبان‌های هدف هستند. زبان رابط کاربری مستقل از زبان متن، گفتار، زیرنویس و خروجی تولیدی خواهد بود. پشتیبانی واقعی هر زبان در موتورهای هوش مصنوعی باید جداگانه آزمایش شود و هنوز به معنی فعال‌بودن همه این زبان‌ها در نسخه فعلی نیست.
 
 ## خروجی ویدئو با زیرنویس فارسی
 
@@ -180,7 +177,6 @@ Smart Media Studio
 - فایل خروجی خصوصی است و فقط مالک آن می‌تواند آن را دریافت کند.
 
 این قابلیت به معنی استقرار عمومی یا تأیید کیفیت بصری همه ویدئوها نیست. آزمون‌های CI و ساخت تصویر Docker باید برای هر نسخه موفق باشند؛ آزمایش عملی روی سرور مستقرشده همچنان مرحله جداگانه‌ای است.
-
 
 ## موتور محلی تولید متن (اختیاری)
 
@@ -209,18 +205,22 @@ Apache-2.0 اعلام شده است. این موتور فقط متن تولید 
 برای راهنمایی رسمی API از [مستندات Ollama](https://github.com/ollama/ollama/blob/main/docs/api.md)
 و مشخصات مدل از [کتابخانه Qwen2.5](https://ollama.com/library/qwen2.5) استفاده شده است.
 
-
 ### آزمون تکرارپذیر کیفیت اولیه فارسی
+
 پس از نصب دستی Ollama و مدل، از رایانه‌ای که به سرویس محلی دسترسی دارد اجرا کنید:
 `python scripts/benchmark_ollama_persian.py --url http://localhost:11434`
 این آزمون پنج درخواست ثابت برای سناریونویسی، گفت‌وگوی محاوره‌ای، خروجی ساختاریافته، ساده‌سازی متن و تداوم شخصیت اجرا می‌کند و گزارش JSON شامل متن خروجی، زمان پاسخ و شمارنده توکن‌ها می‌سازد. وجود نویسه‌های فارسی و پاسخ غیرخالی فقط آزمون سلامت اولیه است؛ امتیاز روانی، صحت factual، صحت حقوقی یا آمادگی انتشار نیست. گزارش باید توسط انسان بازبینی شود. فایل گزارش محلی است و خودکار به مخزن ارسال نمی‌شود.
-
 
 ### Safe media-volume maintenance
 
 The worker runs a conservative cleanup pass at startup and every 24 hours by default. It removes only UUID-named application files that are not referenced by `media_assets`, plus recognized temporary `.part`/`.srt` files, after a 24-hour grace period. Unknown filenames, directories, and symlinks are ignored. The grace and interval are configurable with `MEDIA_CLEANUP_GRACE_SECONDS` and `MEDIA_CLEANUP_INTERVAL_SECONDS` (minimum one hour). Cleanup logs counts and reclaimed bytes; it does not delete database records.
 
-
 ### Media file integrity checks
 
 Authenticated users can run `POST /api/v1/quality/assets/{asset_id}` from the media library. The check is owner-scoped and rate-limited to five runs per account per ten minutes. It probes container/stream metadata with FFprobe, then performs a bounded FFmpeg decode with `-xerror` and strict error detection to catch corrupt or truncated content. Images are decoded as a frame; audio/video are decoded for up to ten minutes. Longer files report partial coverage, not a full-file pass. Audio/video signal heuristics (silence, black frames and peak level) remain separate from decode integrity. A successful decode does not certify visual quality, speech intelligibility, subtitle sync or legal correctness. Subtitle-burn-in output is also independently decoded before it is registered as a downloadable media asset; a metadata probe alone is not sufficient. If decode fails, the partial render is deleted and no output asset is published.
+
+---
+
+## ماژول معماری، طراحی ساختمان و دکوراسیون داخلی
+
+این ماژول به‌عنوان شاخه رسمی نقشه راه محصول تصویب شده است؛ جزئیات دامنه، معماری پیشنهادی، مراحل اجرا، معیارهای پذیرش و محدودیت‌های مسئولیت حرفه‌ای در سند [ماژول معماری و دکوراسیون](docs/ARCHITECTURE_DESIGN_MODULE.md) آمده است. این قابلیت هنوز پیاده‌سازی نشده است و توسعه آن با اولویت ابزارهای متن‌باز و بدون هزینه اجباری انجام خواهد شد.
