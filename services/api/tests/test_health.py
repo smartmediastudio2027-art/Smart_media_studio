@@ -41,6 +41,14 @@ def test_health_endpoint_returns_ok(client):
     assert response.json()["status"] == "ok"
 
 
+def test_api_rejects_oversized_declared_request_body(client):
+    response = client.get(
+        "/api/v1/health",
+        headers={"Content-Length": str(settings.media_max_bytes + 1024 * 1024 + 1)},
+    )
+    assert response.status_code == 413
+
+
 def test_projects_require_authentication(client):
     response = client.get("/api/v1/projects")
     assert response.status_code == 401
