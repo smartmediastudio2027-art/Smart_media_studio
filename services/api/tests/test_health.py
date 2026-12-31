@@ -95,6 +95,9 @@ def test_user_can_create_and_list_own_projects(client):
     assert listed.status_code == 200
     assert len(listed.json()) == 1
     assert listed.json()[0]["name"] == "پروژه آزمایشی"
+    assert listed.json()[0]["content_language"] == "fa"
+    assert listed.json()[0]["voice_language"] == "fa"
+    assert listed.json()[0]["subtitle_language"] == "fa"
 
 
 def test_project_is_not_visible_to_another_user(client):
@@ -183,3 +186,29 @@ def test_media_rejects_mismatched_file_signature(client, monkeypatch, tmp_path):
     )
     assert response.status_code == 415
     assert list(tmp_path.iterdir()) == []
+
+
+def test_project_languages_are_independent_and_validated(client):
+    token = register_and_login(client, "languages@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    created = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={
+            "name": "Multilingual project",
+            "content_language": "en",
+            "voice_language": "tr",
+            "subtitle_language": "fa",
+        },
+    )
+    assert created.status_code == 201
+    assert created.json()["content_language"] == "en"
+    assert created.json()["voice_language"] == "tr"
+    assert created.json()["subtitle_language"] == "fa"
+
+    invalid = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={"name": "Invalid language", "content_language": "xx"},
+    )
+    assert invalid.status_code == 422
