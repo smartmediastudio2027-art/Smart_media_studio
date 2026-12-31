@@ -223,3 +223,26 @@ def evaluate_quality(data: QualityInput) -> dict:
             "A preflight pass is not a guarantee that the final media is publication-ready.",
         ],
     }
+
+
+
+def validate_generated_text(text: str, language: str) -> dict:
+    """Hard gate for generated text assets; this is structural QC, not factual review."""
+    if not isinstance(text, str) or not text.strip():
+        return {"passed": False, "status": "rejected", "checks": [{"code": "non_empty", "passed": False}]}
+    encoded = text.encode("utf-8")
+    checks = [
+        {"code": "non_empty", "passed": True},
+        {"code": "size_limit", "passed": len(encoded) <= 2_000_000},
+        {"code": "control_characters", "passed": not any(ord(ch) < 32 and ch not in "\\n\\r\\t" for ch in text)},
+    ]
+    if language == "fa":
+        checks.append({"code": "persian_script", "passed": any("\\u0600" <= ch <= "\\u06ff" for ch in text)})
+    passed = all(item["passed"] for item in checks)
+    return {
+        "passed": passed,
+        "status": "preflight_pass" if passed else "rejected",
+        "checks": checks,
+        "verified": False,
+        "limitations": ["Structural checks only; factual accuracy, fluency, safety, and publication suitability require human review."],
+    }
