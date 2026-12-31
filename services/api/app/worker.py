@@ -14,6 +14,7 @@ from sqlalchemy import select
 from app.db import SessionLocal
 from app.job_queue import claim_next_job, finish_job, recover_expired_jobs, renew_lease, retry_job
 from app.models import GenerationJob
+from app.usage import record_provider_usage
 from app.providers.base import (
     GenerationRequest,
     ProviderOutcomeUnknownError,
@@ -87,6 +88,7 @@ async def process_one_job() -> bool:
         if job is None:
             return False
         job_id = job.id
+        job_owner_id = job.owner_id
         request = GenerationRequest(
             project_id=job.project_id,
             modality=job.modality,
@@ -142,13 +144,26 @@ async def process_one_job() -> bool:
         return True
 
     with SessionLocal() as db:
-        finish_job(
+        finished = finish_job(
             db, job_id, WORKER_ID,
             succeeded=result.status == "succeeded",
             error=None if result.status == "succeeded" else "Provider returned a non-success status.",
             provider_id=result.provider_id,
             provider_job_id=result.provider_job_id,
         )
+        if finished and result.cost_microusd is not None:
+            try:
+                record_provider_usage(
+                    db,
+                    job_id=job_id,
+                    owner_id=job_owner_id,
+                    provider_id=result.provider_id,
+                    cost_microusd=result.cost_microusd,
+                    quantity=result.usage_quantity,
+                    unit=result.usage_unit,
+                )
+            except Exception:
+                logger.exception("Could not record provider usage for job %s", job_id)
     return True
 
 
