@@ -506,3 +506,13 @@ footer{margin-top:38px;padding-top:20px}
 .speech-segments li{padding:12px;gap:8px}
 .speech-segments .speech-segment-time{display:block;margin-bottom:3px;font-variant-numeric:tabular-nums}
 .speech-segments .speech-review-button{width:100%;min-height:44px;font-weight:700}
+
+
+.speech-video-preview{display:grid;gap:.7rem;margin-top:1.2rem;padding:1rem;border:1px solid var(--line);border-radius:.9rem;background:rgba(2,6,23,.22)}
+.speech-video-preview h3{margin:.15rem 0;font-size:1rem}
+.speech-video-select{width:100%;min-height:44px;padding:.7rem .8rem;border:1px solid var(--line);border-radius:.7rem;background:var(--surface);color:var(--text)}
+.speech-video-frame{position:relative;overflow:hidden;width:min(100%,620px);margin-inline:auto;border-radius:.8rem;background:#05070d}
+.speech-video-frame video{display:block;width:100%;max-height:70vh;aspect-ratio:16/9;object-fit:contain}
+.speech-video-caption{position:absolute;inset-inline:5%;bottom:14%;padding:.45rem .75rem;border-radius:.45rem;background:rgba(0,0,0,.78);color:#fff;text-align:center;font-size:clamp(14px,2.5vw,22px);font-weight:700;line-height:1.7;text-shadow:0 1px 2px #000;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere}
+.speech-cue-jump{justify-self:start;padding:.35rem .55rem;border:1px solid var(--line);border-radius:.55rem;background:rgba(125,169,244,.10);color:var(--text);font:inherit;font-size:.78rem;cursor:pointer}
+.speech-cue-jump:hover{border-color:var(--accent);background:rgba(125,169,244,.18)}
