@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import content_safety
 from app.asr import (
     ASRError, ASRNotConfiguredError, ASRTimeoutError, transcribe_persian_audio,
 )
@@ -37,6 +38,13 @@ async def transcribe_speech_asset(
     db: Session = Depends(get_db),
 ) -> dict:
     """Transcribe only an audio asset owned by the authenticated user."""
+    # ASR creates a text derivative of user media. Keep this transformation
+    # fail-closed until media moderation can screen the source and its output.
+    if not content_safety.NON_TEXT_MODERATION_READY:
+        raise HTTPException(
+            status_code=503,
+            detail="تبدیل گفتار به متن تا آماده‌شدن کنترل ایمنی رسانه غیرفعال است.",
+        )
     asset = db.scalar(select(MediaAsset).where(
         MediaAsset.id == asset_id, MediaAsset.owner_id == user.id
     ))
