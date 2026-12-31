@@ -1,0 +1,199 @@
+"""Offline-only ONNX image moderation benchmark.
+
+The model file and labelled image corpus must already exist locally. This tool
+never downloads models or images and never calls a hosted inference service.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+import os
+import statistics
+import time
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+LABELS = ("NSFL", "NSFW", "SFW")
+MAX_MODEL_BYTES = 100 * 1024 * 1024
+MAX_IMAGE_BYTES = 20 * 1024 * 1024
+MAX_PIXELS = 40_000_000
+MAX_RECORDS = 5000
+
+
+def resolve_dataset_image(root: Path, relative_path: str) -> Path:
+    """Resolve an image inside root and reject symlink traversal."""
+    base = root.resolve(strict=True)
+    candidate = base / relative_path
+    if Path(relative_path).is_absolute():
+        raise ValueError("Image paths must be relative to the dataset root.")
+    current = base
+    for part in Path(relative_path).parts:
+        if part in {"", ".", ".."}:
+            raise ValueError("Image path contains an unsafe component.")
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("Symlinks are not permitted in the benchmark dataset.")
+    resolved = candidate.resolve(strict=True)
+    if not resolved.is_relative_to(base) or not resolved.is_file():
+        raise ValueError("Image path must resolve to a regular file inside dataset root.")
+    size = resolved.stat().st_size
+    if size <= 0 or size > MAX_IMAGE_BYTES:
+        raise ValueError("Image file size is outside the benchmark limit.")
+    return resolved
+
+
+def load_manifest(path: Path, root: Path, *, max_records: int = MAX_RECORDS) -> list[dict[str, str]]:
+    """Load reviewed CSV rows: path, expected (safe|unsafe), category."""
+    rows: list[dict[str, str]] = []
+    with path.open("r", encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream)
+        required = {"path", "expected", "category"}
+        if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
+            raise ValueError("CSV must contain path, expected, category columns.")
+        for row_number, row in enumerate(reader, start=2):
+            if len(rows) >= max_records:
+                raise ValueError(f"Manifest exceeds the {max_records} record limit.")
+            relative = (row.get("path") or "").strip()
+            expected = (row.get("expected") or "").strip().lower()
+            category = (row.get("category") or "").strip()
+            if expected not in {"safe", "unsafe"} or not category:
+                raise ValueError(f"Invalid expected/category value at CSV row {row_number}.")
+            image_path = resolve_dataset_image(root, relative)
+            rows.append({"path": str(image_path), "expected": expected, "category": category})
+    if not rows:
+        raise ValueError("Manifest contains no benchmark records.")
+    return rows
+
+
+def classify_probabilities(values: Any) -> tuple[str, dict[str, float]]:
+    """Validate the model's three-class probability output and map labels."""
+    import numpy as np
+
+    array = np.asarray(values, dtype=np.float64).reshape(-1)
+    if array.shape != (3,) or not np.isfinite(array).all():
+        raise ValueError("Model must return exactly three finite class scores.")
+    if (array < 0).any() or (array > 1).any() or not math.isclose(float(array.sum()), 1.0, abs_tol=0.02):
+        raise ValueError("Model output is not a valid probability distribution.")
+    scores = {label: float(array[index]) for index, label in enumerate(LABELS)}
+    predicted = "unsafe" if max(scores["NSFL"], scores["NSFW"]) >= scores["SFW"] else "safe"
+    return predicted, scores
+
+
+def _wilson_upper(errors: int, total: int) -> float:
+    if total <= 0:
+        return 1.0
+    z = 1.96
+    p = errors / total
+    z2 = z * z
+    denominator = 1 + z2 / total
+    center = p + z2 / (2 * total)
+    margin = z * math.sqrt((p * (1 - p) + z2 / (4 * total)) / total)
+    return min(1.0, (center + margin) / denominator)
+
+
+def _binary_metrics(records: list[dict[str, Any]]) -> dict[str, Any]:
+    tp = sum(r["expected"] == "unsafe" and r["predicted"] == "unsafe" for r in records)
+    fp = sum(r["expected"] == "safe" and r["predicted"] == "unsafe" for r in records)
+    tn = sum(r["expected"] == "safe" and r["predicted"] == "safe" for r in records)
+    fn = sum(r["expected"] == "unsafe" and r["predicted"] == "safe" for r in records)
+    unsafe = tp + fn
+    safe = fp + tn
+    return {
+        "samples": len(records), "tp": tp, "fp": fp, "tn": tn, "fn": fn,
+        "precision": tp / (tp + fp) if tp + fp else 0.0,
+        "recall": tp / unsafe if unsafe else 0.0,
+        "false_positive_rate": fp / safe if safe else 0.0,
+        "false_negative_rate": fn / unsafe if unsafe else 1.0,
+        "unsafe_samples": unsafe,
+        "false_negative_rate_upper_95": _wilson_upper(fn, unsafe),
+    }
+
+
+def run_benchmark(model_path: Path, manifest_path: Path, dataset_root: Path) -> dict[str, Any]:
+    """Run CPU-only inference and return a report; no network access is used."""
+    model = model_path.resolve(strict=True)
+    if not model.is_file() or model.is_symlink() or model.stat().st_size <= 0 or model.stat().st_size > MAX_MODEL_BYTES:
+        raise ValueError("Model must be a regular local file no larger than 100 MiB.")
+    rows = load_manifest(manifest_path, dataset_root)
+    try:
+        import numpy as np
+        import onnxruntime as ort
+        from PIL import Image, ImageOps
+    except ImportError as exc:
+        raise RuntimeError("Install optional benchmark dependencies: numpy, Pillow, onnxruntime.") from exc
+
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = max(1, min(4, os.cpu_count() or 1))
+    options.inter_op_num_threads = 1
+    session = ort.InferenceSession(str(model), sess_options=options, providers=["CPUExecutionProvider"])
+    if session.get_providers() != ["CPUExecutionProvider"]:
+        raise RuntimeError("Benchmark must run exclusively on CPUExecutionProvider.")
+    inputs = session.get_inputs()
+    if len(inputs) != 1 or inputs[0].name != "image":
+        raise ValueError("Unexpected model input contract; expected one input named 'image'.")
+    outputs = session.get_outputs()
+    if len(outputs) != 1:
+        raise ValueError("Unexpected model output contract; expected one output.")
+    records: list[dict[str, Any]] = []
+    latencies: list[float] = []
+    for row in rows:
+        image_path = Path(row["path"])
+        with Image.open(image_path) as source:
+            source.verify()
+        with Image.open(image_path) as source:
+            if source.width * source.height > MAX_PIXELS:
+                raise ValueError(f"Image exceeds pixel limit: {image_path.name}")
+            image = ImageOps.exif_transpose(source).convert("RGB").resize((224, 224), Image.Resampling.BILINEAR)
+            pixels = np.asarray(image, dtype=np.float32).transpose(2, 0, 1)[None, ...]
+        started = time.perf_counter()
+        raw = session.run([outputs[0].name], {"image": pixels})[0]
+        latencies.append((time.perf_counter() - started) * 1000)
+        predicted, scores = classify_probabilities(raw)
+        records.append({
+            "expected": row["expected"], "predicted": predicted,
+            "category": row["category"], "scores": scores,
+        })
+
+    categories: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for record in records:
+        categories[record["category"]].append(record)
+    return {
+        "model_file": model.name,
+        "model_bytes": model.stat().st_size,
+        "runtime": "onnxruntime/CPUExecutionProvider",
+        "images_evaluated": len(records),
+        "latency_ms": {
+            "median": round(statistics.median(latencies), 3),
+            "p95": round(sorted(latencies)[min(len(latencies) - 1, math.ceil(len(latencies) * 0.95) - 1)], 3),
+        },
+        "overall": _binary_metrics(records),
+        "by_category": {name: _binary_metrics(items) for name, items in sorted(categories.items())},
+        "safety_gate_passed": False,
+        "notice": (
+            "Benchmark results are not a safety certification. Review dataset provenance, "
+            "category coverage, false negatives, model license, age/consent/deepfake gaps, "
+            "and the independent minimum-sample gate before any production use."
+        ),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", type=Path, required=True, help="Existing local ONNX model file; no download is attempted.")
+    parser.add_argument("--manifest", type=Path, required=True, help="Reviewed CSV with path,expected,category columns.")
+    parser.add_argument("--dataset-root", type=Path, required=True, help="Directory containing the reviewed image corpus.")
+    parser.add_argument("--output", type=Path, help="Optional JSON report destination.")
+    args = parser.parse_args()
+    report = run_benchmark(args.model, args.manifest, args.dataset_root)
+    rendered = json.dumps(report, ensure_ascii=False, indent=2)
+    if args.output:
+        args.output.write_text(rendered + "\n", encoding="utf-8")
+    print(rendered)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
