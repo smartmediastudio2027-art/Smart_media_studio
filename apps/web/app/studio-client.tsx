@@ -4,11 +4,13 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 
 type User = { id: string; email: string; created_at: string };
 type Project = { id: string; name: string; description: string; created_at: string; updated_at: string };
+type MediaAsset = { id: string; filename: string; mime_type: string; size_bytes: number; created_at: string };
 type ApiError = { detail?: string };
 
 export default function StudioClient() {
   const [user, setUser] = useState<User | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [media, setMedia] = useState<MediaAsset[]>([]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [projectName, setProjectName] = useState("");
@@ -23,6 +25,12 @@ export default function StudioClient() {
     else setProjects([]);
   }, []);
 
+  const loadMedia = useCallback(async () => {
+    const response = await fetch("/api/media", { cache: "no-store" });
+    if (response.ok) setMedia(await response.json() as MediaAsset[]);
+    else setMedia([]);
+  }, []);
+
   useEffect(() => {
     let active = true;
     fetch("/api/auth/me", { cache: "no-store" })
@@ -32,6 +40,8 @@ export default function StudioClient() {
           setUser(data.user);
           const response = await fetch("/api/projects", { cache: "no-store" });
           if (response.ok && active) setProjects(await response.json() as Project[]);
+          const mediaResponse = await fetch("/api/media", { cache: "no-store" });
+          if (mediaResponse.ok && active) setMedia(await mediaResponse.json() as MediaAsset[]);
         }
       })
       .catch(() => { if (active) setMessage("فعلاً ارتباط با سرویس برقرار نشد."); });
@@ -68,7 +78,7 @@ export default function StudioClient() {
       const data = await me.json() as { user: User };
       setUser(data.user);
       setPassword("");
-      await loadProjects();
+      await Promise.all([loadProjects(), loadMedia()]);
       setMessage("با موفقیت وارد شدید.");
     } catch {
       setMessage("ارتباط با سرویس برقرار نشد. تنظیمات سرور را بررسی کنید.");
@@ -100,10 +110,39 @@ export default function StudioClient() {
     finally { setBusy(false); }
   }
 
+  async function uploadMedia(file?: File) {
+    if (!file) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/media", { method: "POST", body: form });
+      if (!response.ok) {
+        const error = await response.json() as ApiError;
+        setMessage(error.detail ?? "بارگذاری فایل انجام نشد.");
+        return;
+      }
+      await loadMedia();
+      setMessage("فایل با موفقیت به کتابخانه اضافه شد.");
+    } catch { setMessage("ارتباط با سرویس برقرار نشد."); }
+    finally { setBusy(false); }
+  }
+
+  async function deleteMedia(id: string) {
+    if (!window.confirm("این فایل از کتابخانه حذف شود؟")) return;
+    const response = await fetch("/api/media/" + id, { method: "DELETE" });
+    if (response.ok) {
+      setMedia((current) => current.filter((asset) => asset.id !== id));
+      setMessage("فایل حذف شد.");
+    } else setMessage("حذف فایل انجام نشد.");
+  }
+
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
     setUser(null);
     setProjects([]);
+    setMedia([]);
     setMessage("از حساب خارج شدید.");
   }
 
@@ -156,6 +195,17 @@ export default function StudioClient() {
         <div><h3>{project.name}</h3><p>{project.description || "بدون توضیحات"}</p></div>
         <button className="danger-button" type="button" onClick={() => deleteProject(project.id)}>حذف</button>
       </article>)}</div> : <p className="empty-state">هنوز پروژه‌ای نساخته‌اید. اولین پروژه را از فرم بالا ایجاد کنید.</p>}
+      <div className="section-heading"><div><p className="eyebrow">PRIVATE MEDIA LIBRARY</p><h2>کتابخانه رسانه‌ای من</h2></div><span className="muted">{media.length} فایل</span></div>
+      <div className="media-upload">
+        <div><h3>افزودن فایل</h3><p>تصویر، ویدیو یا صوت؛ حداکثر ۵۰ مگابایت برای هر فایل.</p></div>
+        <label className="upload-button">انتخاب و بارگذاری فایل
+          <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,audio/mpeg,audio/wav,audio/ogg" disabled={busy} onChange={(event) => { void uploadMedia(event.target.files?.[0]); event.currentTarget.value = ""; }} />
+        </label>
+      </div>
+      {media.length ? <div className="media-list">{media.map((asset) => <article className="media-card" key={asset.id}>
+        <div className="media-meta"><h3>{asset.filename}</h3><p>{asset.mime_type} · {(asset.size_bytes / 1024 / 1024).toFixed(2)} مگابایت</p></div>
+        <div className="media-actions"><a href={"/api/media/" + asset.id + "/download"}>دریافت</a><button className="danger-button" type="button" onClick={() => deleteMedia(asset.id)}>حذف</button></div>
+      </article>)}</div> : <p className="empty-state">کتابخانه شما هنوز خالی است. فایل‌های مجاز را از دکمه بالا اضافه کنید.</p>}
       {message && <p className="notice" role="status">{message}</p>}
     </section>}
 
