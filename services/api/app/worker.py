@@ -34,7 +34,10 @@ POLL_SECONDS = max(1, int(os.getenv("WORKER_POLL_SECONDS", "5")))
 LEASE_SECONDS = max(30, int(os.getenv("WORKER_LEASE_SECONDS", "120")))
 MAX_ATTEMPTS = max(1, int(os.getenv("WORKER_MAX_ATTEMPTS", "3")))
 WORKER_CONCURRENCY = min(5, max(1, int(os.getenv("WORKER_CONCURRENCY", "5"))))
-orchestrator = GenerationOrchestrator(\n    provider_registry,\n    provider_timeout_seconds=settings.ollama_timeout_seconds if settings.ollama_enabled else 90.0,\n)
+orchestrator = GenerationOrchestrator(
+    provider_registry,
+    provider_timeout_seconds=settings.ollama_timeout_seconds if settings.ollama_enabled else 90.0,
+)
 
 
 def _persist_text_output(db, owner_id: str, job_id: str, output_text: str) -> tuple[MediaAsset, Path]:
