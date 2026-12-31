@@ -207,7 +207,7 @@ async def burn_subtitles(
         if any(cue.end_seconds > duration + 0.05 for cue in payload.cues):
             raise HTTPException(status_code=422, detail="زمان زیرنویس از مدت ویدئو بیشتر است.")
         srt_path.write_text(srt_content, encoding="utf-8-sig")
-        await asyncio.to_thread(render_subtitles, source, srt_path, output_path, 600)
+        await asyncio.to_thread(render_subtitles, source, srt_path, output_path, 600, settings.media_max_bytes)
         output_size = output_path.stat().st_size
         if output_size > settings.media_max_bytes:
             raise HTTPException(status_code=413, detail="حجم خروجی از سقف مجاز بیشتر است.")
