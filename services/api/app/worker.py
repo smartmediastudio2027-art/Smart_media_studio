@@ -33,10 +33,15 @@ WORKER_ID = os.getenv("WORKER_ID", f"{socket.gethostname()}-{uuid.uuid4().hex[:1
 POLL_SECONDS = max(1, int(os.getenv("WORKER_POLL_SECONDS", "5")))
 LEASE_SECONDS = max(30, int(os.getenv("WORKER_LEASE_SECONDS", "120")))
 MAX_ATTEMPTS = max(1, int(os.getenv("WORKER_MAX_ATTEMPTS", "3")))
-WORKER_CONCURRENCY = min(5, max(1, int(os.getenv("WORKER_CONCURRENCY", "5"))))
+# Local 1.5B inference is deliberately serialized: do not claim several
+# database jobs only to leave them waiting behind a one-slot model semaphore.
+WORKER_CONCURRENCY = (
+    1 if settings.ollama_enabled
+    else min(5, max(1, int(os.getenv("WORKER_CONCURRENCY", "5"))))
+)
 orchestrator = GenerationOrchestrator(
     provider_registry,
-    max_concurrent_jobs=1 if settings.ollama_enabled else 5,
+    max_concurrent_jobs=WORKER_CONCURRENCY,
     provider_timeout_seconds=settings.ollama_timeout_seconds if settings.ollama_enabled else 90.0,
 )
 
