@@ -1,0 +1,99 @@
+"""Database-backed job claiming and lease recovery.
+
+Provider execution is deliberately separate: these primitives do not dispatch jobs.
+"""
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import or_, select, update
+from sqlalchemy.orm import Session
+
+from app.models import GenerationJob
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def claim_next_job(
+    db: Session,
+    worker_id: str,
+    *,
+    lease_seconds: int = 120,
+    max_attempts: int = 3,
+    now: datetime | None = None,
+) -> GenerationJob | None:
+    """Atomically claim one eligible queued job; PostgreSQL uses SKIP LOCKED."""
+    if not worker_id or len(worker_id) > 120:
+        raise ValueError("worker_id must contain 1..120 characters")
+    if lease_seconds < 1 or max_attempts < 1:
+        raise ValueError("lease_seconds and max_attempts must be positive")
+
+    current = now or utcnow()
+    eligible = (
+        (GenerationJob.status == "queued")
+        & (GenerationJob.attempts < max_attempts)
+        & (or_(GenerationJob.next_attempt_at.is_(None), GenerationJob.next_attempt_at <= current))
+    )
+    statement = select(GenerationJob).where(eligible).order_by(
+        GenerationJob.created_at.asc(), GenerationJob.id.asc()
+    ).limit(1)
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        statement = statement.with_for_update(skip_locked=True)
+
+    job = db.scalar(statement)
+    if job is None:
+        return None
+
+    # The row lock makes this transition exclusive on PostgreSQL. Conditional
+    # update also protects against stale reads on other supported test dialects.
+    result = db.execute(
+        update(GenerationJob)
+        .where(GenerationJob.id == job.id, GenerationJob.status == "queued")
+        .values(
+            status="running",
+            attempts=GenerationJob.attempts + 1,
+            claimed_by=worker_id,
+            claimed_at=current,
+            lease_expires_at=current + timedelta(seconds=lease_seconds),
+            updated_at=current,
+        )
+    )
+    if result.rowcount != 1:
+        db.rollback()
+        return None
+    db.commit()
+    return db.get(GenerationJob, job.id)
+
+
+def recover_expired_jobs(
+    db: Session,
+    *,
+    max_attempts: int = 3,
+    now: datetime | None = None,
+) -> int:
+    """Requeue expired leases, or fail jobs that exhausted their attempt budget."""
+    if max_attempts < 1:
+        raise ValueError("max_attempts must be positive")
+    current = now or utcnow()
+    expired = db.scalars(
+        select(GenerationJob).where(
+            GenerationJob.status == "running",
+            GenerationJob.lease_expires_at.is_not(None),
+            GenerationJob.lease_expires_at <= current,
+        )
+    ).all()
+    for job in expired:
+        job.claimed_by = None
+        job.claimed_at = None
+        job.lease_expires_at = None
+        job.updated_at = current
+        if job.attempts >= max_attempts:
+            job.status = "failed"
+            job.finished_at = current
+            job.last_error = "Worker lease expired; maximum attempts reached."
+        else:
+            job.status = "queued"
+            job.next_attempt_at = current
+            job.last_error = "Worker lease expired; returned to queue."
+    db.commit()
+    return len(expired)
