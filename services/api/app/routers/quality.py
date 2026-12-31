@@ -8,7 +8,9 @@ from app.config import settings
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import GenerationJob, MediaAsset, User
-from app.quality_control import QualityInput, evaluate_quality, probe_media
+from app.quality_control import (
+    QualityInput, analyze_media_signals, evaluate_quality, probe_media,
+)
 
 router = APIRouter(prefix="/quality", tags=["quality"])
 
@@ -50,11 +52,17 @@ def quality_check_asset(
         modality = "audio"
     else:
         raise HTTPException(status_code=415, detail="نوع رسانه پشتیبانی نمی‌شود.")
-    path = (Path(settings.media_storage_path).resolve() / asset.stored_filename).resolve()
-    if path.parent != Path(settings.media_storage_path).resolve() or not path.is_file():
+    root = Path(settings.media_storage_path).resolve()
+    path = (root / asset.stored_filename).resolve()
+    if path.parent != root or not path.is_file():
         raise HTTPException(status_code=404, detail="محتوای فایل در دسترس نیست.")
     try:
         measured = probe_media(path, modality)
+        signal_report = None
+        if modality in {"video", "audio"}:
+            signal_report = analyze_media_signals(path, modality, measured.duration_seconds or 0)
+            for key, value in signal_report["checks"].items():
+                setattr(measured, key, value)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
@@ -62,4 +70,5 @@ def quality_check_asset(
         "filename": asset.original_filename,
         "owner_scope": "private",
         **evaluate_quality(measured),
+        "signal_analysis": signal_report,
     }
