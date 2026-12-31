@@ -1,7 +1,10 @@
+import json
+import subprocess
+
 import pytest
 from pydantic import ValidationError
 
-from app.quality_control import QualityInput, evaluate_quality
+from app.quality_control import QualityInput, evaluate_quality, probe_media
 
 
 def test_vertical_video_preflight_flags_low_resolution_and_bad_audio():
@@ -39,3 +42,29 @@ def test_horizontal_video_is_flagged_for_vertical_delivery():
     ))
     vertical = next(item for item in result["checks"] if item["code"] == "vertical_format")
     assert vertical["passed"] is False
+
+
+def test_probe_extracts_video_stream_metadata(monkeypatch, tmp_path):
+    media = tmp_path / "clip.mp4"
+    media.write_bytes(b"fake")
+    payload = {"format": {"duration": "12.5"}, "streams": [
+        {"codec_type": "video", "width": 1080, "height": 1920, "avg_frame_rate": "30/1"},
+        {"codec_type": "audio"},
+    ]}
+    monkeypatch.setattr("app.quality_control.subprocess.run", lambda *a, **k: subprocess.CompletedProcess(
+        args=a[0], returncode=0, stdout=json.dumps(payload), stderr=""
+    ))
+    result = probe_media(media, "video")
+    assert result.width == 1080 and result.height == 1920
+    assert result.duration_seconds == 12.5 and result.frame_rate == 30
+    assert result.measurement_source == "external_probe"
+
+
+def test_probe_rejects_timeout(monkeypatch, tmp_path):
+    media = tmp_path / "clip.mp4"
+    media.write_bytes(b"fake")
+    def timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired(args[0], 10)
+    monkeypatch.setattr("app.quality_control.subprocess.run", timeout)
+    with pytest.raises(ValueError):
+        probe_media(media, "video")
