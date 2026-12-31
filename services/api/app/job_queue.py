@@ -97,3 +97,69 @@ def recover_expired_jobs(
             job.last_error = "Worker lease expired; returned to queue."
     db.commit()
     return len(expired)
+
+
+def renew_lease(
+    db: Session,
+    job_id: str,
+    worker_id: str,
+    *,
+    lease_seconds: int = 120,
+    now: datetime | None = None,
+) -> bool:
+    """Extend a live lease only while it is still owned by this worker."""
+    if lease_seconds < 1:
+        raise ValueError("lease_seconds must be positive")
+    current = now or utcnow()
+    result = db.execute(
+        update(GenerationJob)
+        .where(
+            GenerationJob.id == job_id,
+            GenerationJob.status == "running",
+            GenerationJob.claimed_by == worker_id,
+            GenerationJob.lease_expires_at > current,
+        )
+        .values(lease_expires_at=current + timedelta(seconds=lease_seconds), updated_at=current)
+    )
+    db.commit()
+    return result.rowcount == 1
+
+
+def finish_job(
+    db: Session,
+    job_id: str,
+    worker_id: str,
+    *,
+    succeeded: bool,
+    error: str | None = None,
+    provider_id: str | None = None,
+    provider_job_id: str | None = None,
+    now: datetime | None = None,
+) -> bool:
+    """Finish a live job only if the caller still owns its unexpired lease."""
+    current = now or utcnow()
+    values = {
+        "status": "succeeded" if succeeded else "failed",
+        "finished_at": current,
+        "updated_at": current,
+        "claimed_by": None,
+        "claimed_at": None,
+        "lease_expires_at": None,
+        "last_error": None if succeeded else (error or "Worker reported failure."),
+    }
+    if provider_id is not None:
+        values["provider_id"] = provider_id
+    if provider_job_id is not None:
+        values["provider_job_id"] = provider_job_id
+    result = db.execute(
+        update(GenerationJob)
+        .where(
+            GenerationJob.id == job_id,
+            GenerationJob.status == "running",
+            GenerationJob.claimed_by == worker_id,
+            GenerationJob.lease_expires_at > current,
+        )
+        .values(**values)
+    )
+    db.commit()
+    return result.rowcount == 1
