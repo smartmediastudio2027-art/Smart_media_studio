@@ -16,6 +16,10 @@ class UnsafeClassifier:
         return 0.99
 
 
+def fake_image_decode(command, *, timeout):
+    Path(command[-1]).write_bytes(b"decoded-frame")
+
+
 def test_missing_classifier_fails_closed(tmp_path):
     media = tmp_path / "image.png"
     media.write_bytes(b"image")
@@ -51,7 +55,7 @@ def test_rejects_empty_oversized_and_symlink_files(tmp_path):
 def test_invalid_classifier_score_fails_closed(tmp_path, monkeypatch):
     media = tmp_path / "image.png"
     media.write_bytes(b"image")
-    monkeypatch.setattr("app.media_moderation._run", lambda *a, **k: None)
+    monkeypatch.setattr("app.media_moderation._run", fake_image_decode)
     class InvalidClassifier:
         def predict_unsafe_score(self, image_path):
             return float("nan")
