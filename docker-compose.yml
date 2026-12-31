@@ -16,6 +16,10 @@ services:
       ASR_MODEL_PATH: ${ASR_MODEL_PATH:-/models/ggml-base-persian-q8_0.bin}
       ASR_TIMEOUT_SECONDS: ${ASR_TIMEOUT_SECONDS:-600}
       ASR_MAX_DURATION_SECONDS: ${ASR_MAX_DURATION_SECONDS:-600}
+      OLLAMA_ENABLED: ${OLLAMA_ENABLED:-false}
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b}
+      OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-300}
     volumes:
       - media_data:/data/media
       - ./models:/models:ro
@@ -43,9 +47,25 @@ services:
       WORKER_LEASE_SECONDS: 120
       WORKER_MAX_ATTEMPTS: 3
       ALLOW_PAID_PROVIDERS: ${ALLOW_PAID_PROVIDERS:-false}
+      OLLAMA_ENABLED: ${OLLAMA_ENABLED:-false}
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b}
+      OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-300}
     depends_on:
       api:
         condition: service_healthy
+    restart: unless-stopped
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["local-ai"]
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "ps"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     restart: unless-stopped
   web:
     build: { context: ./apps/web }
@@ -84,3 +104,4 @@ volumes:
   postgres_data:
   redis_data:
   media_data:
+  ollama_data:
