@@ -67,6 +67,7 @@ def test_generation_job_summary_is_owner_scoped_and_counts_statuses(client):
         assert job is not None
         # Test the durable status aggregation without involving provider execution.
         job.status = "failed"
+        job.last_error = "Provider temporarily unavailable."
         db.commit()
     finally:
         db.close()
@@ -76,12 +77,30 @@ def test_generation_job_summary_is_owner_scoped_and_counts_statuses(client):
     assert summary.json() == {
         "total": 2,
         "by_status": {"queued": 1, "running": 0, "succeeded": 0, "failed": 1},
+        "retrying": 0,
+        "failure_categories": {
+            "provider_unavailable": 1,
+            "provider_rejected": 0,
+            "lease_expired": 0,
+            "safety_blocked": 0,
+            "quality_check": 0,
+            "other": 0,
+        },
     }
     other = client.get("/api/v1/generation-jobs/summary", headers={"Authorization": f"Bearer {other_token}"})
     assert other.status_code == 200
     assert other.json() == {
         "total": 0,
         "by_status": {"queued": 0, "running": 0, "succeeded": 0, "failed": 0},
+        "retrying": 0,
+        "failure_categories": {
+            "provider_unavailable": 0,
+            "provider_rejected": 0,
+            "lease_expired": 0,
+            "safety_blocked": 0,
+            "quality_check": 0,
+            "other": 0,
+        },
     }
 
 
