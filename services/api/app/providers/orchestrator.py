@@ -150,7 +150,16 @@ class GenerationOrchestrator:
                     if provider.descriptor.pricing_model == "free" and result.cost_microusd not in (None, 0):
                         raise ProviderOutcomeUnknownError("Provider marked free reported a positive charge; manual reconciliation required.")
                     if result.status == "failed":
-                        raise ProviderUnavailableError("Provider reported a failed generation.")
+                        self._record_failure(provider_id)
+                        await _emit_event(event_callback, {
+                            "provider_id": provider_id, "event_type": "transient_failure",
+                            "attempt_number": attempt_number, "duration_ms": duration_ms,
+                            "error_type": "ProviderReportedFailure",
+                        })
+                        if reserved and release_budget is not None:
+                            await release_budget(provider_id)
+                        last_error = ProviderUnavailableError("Provider reported a failed generation.")
+                        continue
                     self._record_success(provider_id)
                     await _emit_event(event_callback, {
                         "provider_id": provider_id, "event_type": "succeeded",
