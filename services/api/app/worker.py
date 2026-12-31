@@ -87,7 +87,6 @@ async def process_one_job() -> bool:
         if job is None:
             return False
         job_id = job.id
-        job_owner_id = job.owner_id
         request = GenerationRequest(
             project_id=job.project_id,
             modality=job.modality,
