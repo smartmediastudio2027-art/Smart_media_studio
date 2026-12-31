@@ -150,7 +150,7 @@ def test_media_upload_rejects_file_over_configured_limit(client, monkeypatch, tm
     monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
     monkeypatch.setattr(settings, "media_max_bytes", 32)
     token = register_and_login(client, "media-large@example.com")
-    payload = b"\\x89PNG\\r\\n\\x1a\\n" + (b"x" * 40)
+    payload = b"\x89PNG\r\n\x1a\n" + (b"x" * 40)
 
     response = client.post(
         "/api/v1/media",
