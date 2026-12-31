@@ -6,8 +6,8 @@
 
 ## اجرای کامل با Docker
 1. فایل `.env.example` را به `.env` کپی کنید.
-2. مقدار `POSTGRES_PASSWORD` را به یک رمز تصادفی محلی تغییر دهید.
-3. اجرا: `docker compose up --build`
+2. مقدار `POSTGRES_PASSWORD` و `JWT_SECRET_KEY` را به مقادیر تصادفی قوی تغییر دهید؛ کلید JWT حداقل ۳۲ نویسه باشد.
+3. اجرا: `docker compose up --build` (مهاجرت پایگاه داده هنگام راه‌اندازی API اجرا می‌شود.)
 4. رابط وب: http://localhost:3000
 5. API: http://localhost:8000
 6. مستندات API در محیط توسعه: http://localhost:8000/docs
@@ -33,3 +33,15 @@ npm run dev
 
 ## محدودیت نسخه فعلی
 صفحه وب نمای اولیه است؛ API فقط endpoint پایه سلامت دارد. حساب کاربری، ذخیره پروژه، تولید رسانه، اتصال مدل‌ها و پرداخت هنوز پیاده‌سازی نشده‌اند. این موارد باید با آزمون و کنترل امنیتی به‌صورت مرحله‌ای اضافه شوند.
+
+
+## مسیرهای API نسخه ۰٫۲
+- `POST /api/v1/auth/register` — ثبت‌نام با ایمیل و گذرواژه حداقل ۱۲ نویسه
+- `POST /api/v1/auth/login` — ورود و دریافت JWT با اعتبار ۲۰ دقیقه
+- `GET /api/v1/auth/me` — اطلاعات حساب جاری (نیازمند Bearer token)
+- `POST /api/v1/projects` — ایجاد پروژه
+- `GET /api/v1/projects` — فهرست پروژه‌های متعلق به کاربر
+- `GET /api/v1/projects/{id}` — مشاهده پروژه متعلق به کاربر
+- `DELETE /api/v1/projects/{id}` — حذف پروژه متعلق به کاربر
+
+برای اجرای آزمون‌ها: `cd services/api && pytest`.
