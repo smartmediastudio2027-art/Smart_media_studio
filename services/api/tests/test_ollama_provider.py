@@ -96,3 +96,40 @@ def test_ollama_provider_rejects_non_object_json_response():
     ))
     with pytest.raises(ProviderRejectedError, match="response shape"):
         asyncio.run(provider.submit(request()))
+
+
+def test_ollama_health_check_reports_installed_model_without_generation():
+    seen = []
+
+    def handler(request):
+        seen.append((request.method, request.url.path))
+        return httpx.Response(200, json={"models": [{"name": "qwen2.5:1.5b"}]})
+
+    provider = OllamaTextProvider(transport=httpx.MockTransport(handler))
+    result = asyncio.run(provider.health_check())
+    assert result == {"status": "healthy", "model_available": True}
+    assert seen == [("GET", "/api/tags")]
+
+
+def test_ollama_health_check_reports_missing_model_as_degraded():
+    provider = OllamaTextProvider(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json={"models": [{"name": "other-model"}]})
+    ))
+    assert asyncio.run(provider.health_check()) == {
+        "status": "degraded", "model_available": False,
+    }
+
+
+def test_ollama_health_check_fails_closed_on_unreachable_daemon_or_invalid_json():
+    unavailable = OllamaTextProvider(transport=httpx.MockTransport(
+        lambda request: (_ for _ in ()).throw(httpx.ConnectError("offline"))
+    ))
+    invalid = OllamaTextProvider(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, content=b"not-json")
+    ))
+    assert asyncio.run(unavailable.health_check()) == {
+        "status": "unavailable", "model_available": False,
+    }
+    assert asyncio.run(invalid.health_check()) == {
+        "status": "unavailable", "model_available": False,
+    }
