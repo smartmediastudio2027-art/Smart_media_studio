@@ -46,9 +46,19 @@ NON_TEXT_MODERATION_READY = False
 
 
 def _normalize(value: str) -> str:
-    value = unicodedata.normalize("NFKC", value).replace("\u200c", " ")
-    value = value.replace("ي", "ی").replace("ك", "ک")
-    return re.sub(r"\s+", " ", value).strip()
+    """Normalize common Unicode obfuscation without claiming semantic coverage."""
+    value = unicodedata.normalize("NFKC", value).replace("ي", "ی").replace("ك", "ک")
+    normalized: list[str] = []
+    for char in value:
+        category = unicodedata.category(char)
+        if char in {"\u200c", "\u200d"}:
+            normalized.append(" ")
+        elif char == "\u0640" or category in {"Mn", "Me", "Cf"}:
+            # Strip Arabic tatweel, combining diacritics and invisible format controls.
+            continue
+        else:
+            normalized.append(char)
+    return re.sub(r"\s+", " ", "".join(normalized)).strip()
 
 
 def inspect_text(value: str) -> SafetyDecision:
