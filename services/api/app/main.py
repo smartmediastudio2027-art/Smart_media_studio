@@ -41,7 +41,8 @@ app.include_router(media.router, prefix=settings.api_prefix)
 app.include_router(capabilities.router, prefix=settings.api_prefix)
 app.include_router(generation.router, prefix=settings.api_prefix)
 app.include_router(usage.router, prefix=settings.api_prefix)
-app.include_router(quality.router, prefix=settings.api_prefix)\napp.include_router(speech_quality.router, prefix=settings.api_prefix)
+app.include_router(quality.router, prefix=settings.api_prefix)
+app.include_router(speech_quality.router, prefix=settings.api_prefix)
 
 
 @app.get("/", tags=["system"])
