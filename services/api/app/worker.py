@@ -32,7 +32,7 @@ MAX_ATTEMPTS = max(1, int(os.getenv("WORKER_MAX_ATTEMPTS", "3")))
 orchestrator = GenerationOrchestrator(provider_registry)
 
 
-def _has_eligible_work() -> bool:
+def _eligible_job_id() -> str | None:
     with SessionLocal() as db:
         jobs = db.scalars(
             select(GenerationJob)
@@ -40,19 +40,22 @@ def _has_eligible_work() -> bool:
             .order_by(GenerationJob.created_at.asc())
             .limit(100)
         )
-        return any(
-            provider_registry.candidates(job.modality, job.language, "primary")
-            or provider_registry.candidates(job.modality, job.language, "standby")
-            for job in jobs
-        )
+        for job in jobs:
+            if (
+                provider_registry.candidates(job.modality, job.language, "primary")
+                or provider_registry.candidates(job.modality, job.language, "standby")
+            ):
+                return job.id
+        return None
 
 
 async def process_one_job() -> bool:
     with SessionLocal() as db:
         recover_expired_jobs(db, max_attempts=MAX_ATTEMPTS)
-        if not _has_eligible_work():
+        eligible_id = _eligible_job_id()
+        if eligible_id is None:
             return False
-        job = claim_next_job(db, WORKER_ID, lease_seconds=LEASE_SECONDS, max_attempts=MAX_ATTEMPTS)
+        job = claim_next_job(db, WORKER_ID, lease_seconds=LEASE_SECONDS, max_attempts=MAX_ATTEMPTS, job_id=eligible_id)
         if job is None:
             return False
         job_id = job.id
