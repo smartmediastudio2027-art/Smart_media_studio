@@ -159,3 +159,58 @@ def settle_reservation(db: Session, *, job_id: str, owner_id: str, provider_id: 
     reservation.settled_at = utcnow()
     db.commit()
     return True
+
+
+def reconcile_reservation(
+    db: Session,
+    *,
+    job_id: str,
+    owner_id: str,
+    provider_id: str,
+    actual_cost_microusd: int,
+) -> bool:
+    """Settle an ambiguous provider outcome after the owner verifies provider billing."""
+    if actual_cost_microusd < 0 or not provider_id or len(provider_id) > 80:
+        raise ValueError("A valid provider and nonnegative actual cost are required.")
+    reservation = db.scalar(
+        select(BudgetReservation).where(
+            BudgetReservation.generation_job_id == job_id,
+            BudgetReservation.owner_id == owner_id,
+        ).with_for_update()
+    )
+    if reservation is None:
+        raise ValueError("No reservation exists for this job.")
+    if reservation.status == "settled":
+        if reservation.provider_id == provider_id and reservation.actual_cost_microusd == actual_cost_microusd:
+            return False
+        raise ValueError("This reservation was already reconciled with different details.")
+    if reservation.status != "reserved" or reservation.provider_id != provider_id:
+        raise ValueError("Reservation is not pending or provider does not match.")
+    if actual_cost_microusd > reservation.reserved_microusd:
+        raise BudgetExceededError("Reported cost exceeds the reserved maximum; support review is required.")
+
+    budget = db.scalar(
+        select(UserBudget).where(UserBudget.owner_id == owner_id).with_for_update()
+    )
+    if budget is None or budget.reserved_microusd < reservation.reserved_microusd:
+        raise RuntimeError("Budget reservation accounting is inconsistent.")
+    existing_usage = db.scalar(
+        select(UsageRecord).where(UsageRecord.generation_job_id == job_id)
+    )
+    if existing_usage is not None:
+        raise ValueError("Usage was already recorded; manual review is required.")
+
+    budget.reserved_microusd -= reservation.reserved_microusd
+    reservation.actual_cost_microusd = actual_cost_microusd
+    reservation.status = "settled"
+    reservation.settled_at = utcnow()
+    db.add(UsageRecord(
+        generation_job_id=job_id,
+        owner_id=owner_id,
+        provider_id=provider_id,
+        cost_microusd=actual_cost_microusd,
+        quantity=1,
+        unit="reconciled_request",
+    ))
+    db.commit()
+    return True
