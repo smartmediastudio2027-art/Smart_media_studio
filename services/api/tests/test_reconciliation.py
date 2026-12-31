@@ -14,7 +14,7 @@ def _make_pending_job(client, email):
     response = client.post(
         "/api/v1/generation-jobs",
         headers=headers,
-        json={"project_id": project["id"], "modality": "image", "prompt": "test", "language": "fa"},
+        json={"project_id": project["id"], "modality": "text", "prompt": "test", "language": "fa"},
     )
     assert response.status_code == 202
     job_id = response.json()["id"]
