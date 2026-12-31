@@ -227,3 +227,46 @@ def test_expired_job_backoff_increases_on_second_retry(client):
         assert third is not None and third.attempts == 3
     finally:
         db.close()
+
+
+
+def test_recovered_job_fences_out_previous_worker_after_reclaim(client):
+    from datetime import datetime, timedelta, timezone
+    from app.job_queue import claim_next_job, finish_job, recover_expired_jobs, renew_lease
+    from app.models import GenerationJob
+    from conftest import TestingSession
+
+    token = register_and_login(client, "generation-worker-fencing@example.com")
+    headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": "worker-fence-0001"}
+    project = client.post("/api/v1/projects", headers=headers, json={"name": "آزمون حصار worker"}).json()
+    response = client.post("/api/v1/generation-jobs", headers=headers, json={
+        "project_id": project["id"], "modality": "text", "prompt": "آزمون مالکیت قدیمی", "language": "fa",
+    })
+    assert response.status_code == 202
+    job_id = response.json()["id"]
+    start = datetime.now(timezone.utc)
+    db = TestingSession()
+    try:
+        first = claim_next_job(db, "worker-old", lease_seconds=5, now=start)
+        assert first is not None and first.id == job_id
+
+        recovered_at = start + timedelta(seconds=6)
+        assert recover_expired_jobs(db, now=recovered_at) == 1
+        retry_at = recovered_at + timedelta(seconds=5)
+        second = claim_next_job(db, "worker-new", lease_seconds=30, now=retry_at)
+        assert second is not None and second.id == job_id
+        assert second.claimed_by == "worker-new"
+        assert second.attempts == 2
+
+        # A delayed first worker must not extend or overwrite the new owner's lease.
+        assert not renew_lease(db, job_id, "worker-old", lease_seconds=60, now=retry_at + timedelta(seconds=1))
+        assert not finish_job(db, job_id, "worker-old", succeeded=True, now=retry_at + timedelta(seconds=2))
+        current = db.get(GenerationJob, job_id)
+        assert current.status == "running"
+        assert current.claimed_by == "worker-new"
+        assert current.finished_at is None
+
+        assert finish_job(db, job_id, "worker-new", succeeded=True, now=retry_at + timedelta(seconds=3))
+        assert db.get(GenerationJob, job_id).status == "succeeded"
+    finally:
+        db.close()
