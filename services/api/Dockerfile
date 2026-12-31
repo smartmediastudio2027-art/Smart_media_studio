@@ -17,6 +17,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg fonts-noto-core \
+    && printf '1\\n00:00:00,000 --> 00:00:00,500\\nسلام\\n' > /tmp/subtitle-smoke.srt \
+    && ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=black:s=320x240:d=1 -vf "subtitles=/tmp/subtitle-smoke.srt:charenc=UTF-8:force_style='FontName=Noto Sans Arabic,FontSize=18'" -frames:v 1 -f null - \
+    && rm -f /tmp/subtitle-smoke.srt \
     && rm -rf /var/lib/apt/lists/* \
     && addgroup --system app \
     && adduser --system --ingroup app app \
