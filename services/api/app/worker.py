@@ -33,12 +33,17 @@ WORKER_ID = os.getenv("WORKER_ID", f"{socket.gethostname()}-{uuid.uuid4().hex[:1
 POLL_SECONDS = max(1, int(os.getenv("WORKER_POLL_SECONDS", "5")))
 LEASE_SECONDS = max(30, int(os.getenv("WORKER_LEASE_SECONDS", "120")))
 MAX_ATTEMPTS = max(1, int(os.getenv("WORKER_MAX_ATTEMPTS", "3")))
+def _worker_slot_count(*, ollama_enabled: bool, configured: str | None = None) -> int:
+    """Keep local small-model inference serialized; cap general workers at five."""
+    if ollama_enabled:
+        return 1
+    raw = os.getenv("WORKER_CONCURRENCY", "5") if configured is None else configured
+    return min(5, max(1, int(raw)))
+
+
 # Local 1.5B inference is deliberately serialized: do not claim several
 # database jobs only to leave them waiting behind a one-slot model semaphore.
-WORKER_CONCURRENCY = (
-    1 if settings.ollama_enabled
-    else min(5, max(1, int(os.getenv("WORKER_CONCURRENCY", "5"))))
-)
+WORKER_CONCURRENCY = _worker_slot_count(ollama_enabled=settings.ollama_enabled)
 orchestrator = GenerationOrchestrator(
     provider_registry,
     max_concurrent_jobs=WORKER_CONCURRENCY,
