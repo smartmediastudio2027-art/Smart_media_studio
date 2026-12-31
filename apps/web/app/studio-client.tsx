@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { DEFAULT_LOCALE, getLocaleDirection, isLocale, LOCALES, type Locale } from "../lib/i18n/locales";
 
 type User = { id: string; email: string; created_at: string };
 type Project = { id: string; name: string; description: string; created_at: string; updated_at: string };
@@ -9,6 +10,7 @@ type ApiError = { detail?: string };
 
 export default function StudioClient() {
   const [user, setUser] = useState<User | null>(null);
+  const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
   const [projects, setProjects] = useState<Project[]>([]);
   const [media, setMedia] = useState<MediaAsset[]>([]);
   const [email, setEmail] = useState("");
@@ -159,10 +161,10 @@ export default function StudioClient() {
     <header className="topbar">
       <div className="brand-mark" aria-hidden="true">م</div>
       <div><p className="eyebrow">SMART MEDIA STUDIO</p><h1>استودیوی هوشمند چندرسانه‌ای</h1></div>
-      <span className="version">نسخه آزمایشی ۰٫۲</span>
+      <div className="locale-control"><label htmlFor="locale-select">زبان رابط</label><select id="locale-select" value={locale} onChange={(event) => { const value = event.target.value; if (isLocale(value)) setLocale(value); }}>{Object.entries(LOCALES).map(([code, item]) => <option key={code} value={code}>{item.label}</option>)}</select></div>\n      <span className="version">نسخه آزمایشی ۰٫۲</span>
     </header>
 
-    {!user ? <section className="auth-panel">
+    {locale !== "fa" && <p className="locale-preview" role="status">انتخاب زبان و جهت نمایش ذخیره شد. ترجمه کامل متن‌های رابط کاربری این زبان هنوز در حال توسعه است.</p>}\n\n    {!user ? <section className="auth-panel">
       <p className="eyebrow">فضای کاری امن</p>
       <h2>{registerMode ? "ساخت حساب کاربری" : "ورود به استودیو"}</h2>
       <p className="hero-copy">برای نگهداری و مدیریت پروژه‌های خود وارد شوید. گذرواژه باید دست‌کم ۱۲ نویسه داشته باشد.</p>
