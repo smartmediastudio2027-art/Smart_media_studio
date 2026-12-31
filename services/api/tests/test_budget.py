@@ -158,3 +158,150 @@ def _owner_id(email):
         return db.query(User).filter_by(email=email).one().id
     finally:
         db.close()
+
+
+def test_ambiguous_reservation_reconciliation_requires_billing_confirmation_and_is_private(client):
+    from app.models import GenerationJob
+
+    token, job_id = _create_job(
+        client, "budget-reconcile-owner@example.com", "budget-reconcile-0001"
+    )
+    owner_id = _owner_id("budget-reconcile-owner@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    assert client.put(
+        "/api/v1/usage/budget",
+        headers=headers,
+        json={"monthly_limit_microusd": 800_000},
+    ).status_code == 200
+
+    db = TestingSession()
+    try:
+        claimed = claim_next_job(db, "budget-reconcile-worker", job_id=job_id)
+        assert claimed is not None
+        reserve_max_cost(
+            db,
+            job_id=job_id,
+            owner_id=owner_id,
+            provider_id="paid-test-provider",
+            max_cost_microusd=300_000,
+        )
+        failed = db.get(GenerationJob, job_id)
+        failed.status = "failed"
+        failed.last_error = "provider outcome unknown; verify billing"
+        db.commit()
+    finally:
+        db.close()
+
+    pending = client.get("/api/v1/usage/reconciliation", headers=headers)
+    assert pending.status_code == 200
+    assert len(pending.json()["items"]) == 1
+    assert pending.json()["items"][0]["job_id"] == job_id
+    assert pending.json()["items"][0]["reserved_microusd"] == 300_000
+
+    other = register_and_login(client, "budget-reconcile-other@example.com")
+    hidden = client.get(
+        "/api/v1/usage/reconciliation",
+        headers={"Authorization": f"Bearer {other}"},
+    )
+    assert hidden.status_code == 200
+    assert hidden.json()["items"] == []
+
+    unconfirmed = client.post(
+        f"/api/v1/usage/reconciliation/{job_id}",
+        headers=headers,
+        json={
+            "provider_id": "paid-test-provider",
+            "actual_cost_microusd": 120_000,
+            "confirmed_from_provider_billing": False,
+        },
+    )
+    assert unconfirmed.status_code == 400
+
+    reconciled = client.post(
+        f"/api/v1/usage/reconciliation/{job_id}",
+        headers=headers,
+        json={
+            "provider_id": "paid-test-provider",
+            "actual_cost_microusd": 120_000,
+            "confirmed_from_provider_billing": True,
+        },
+    )
+    assert reconciled.status_code == 200
+    assert reconciled.json() == {"reconciled": True, "changed": True}
+
+    replay = client.post(
+        f"/api/v1/usage/reconciliation/{job_id}",
+        headers=headers,
+        json={
+            "provider_id": "paid-test-provider",
+            "actual_cost_microusd": 120_000,
+            "confirmed_from_provider_billing": True,
+        },
+    )
+    assert replay.status_code == 200
+    assert replay.json()["changed"] is False
+
+    db = TestingSession()
+    try:
+        reservation = db.query(BudgetReservation).filter_by(
+            generation_job_id=job_id
+        ).one()
+        budget = db.query(UserBudget).filter_by(owner_id=owner_id).one()
+        usage = db.query(UsageRecord).filter_by(generation_job_id=job_id).one()
+        assert reservation.status == "settled"
+        assert reservation.actual_cost_microusd == 120_000
+        assert budget.reserved_microusd == 0
+        assert usage.cost_microusd == 120_000
+        assert usage.provider_id == "paid-test-provider"
+    finally:
+        db.close()
+
+    assert client.get("/api/v1/usage/reconciliation", headers=headers).json()["items"] == []
+
+
+def test_ambiguous_reconciliation_rejects_cost_above_reserved_maximum(client):
+    from app.models import GenerationJob
+
+    token, job_id = _create_job(
+        client, "budget-reconcile-over@example.com", "budget-reconcile-over-0001"
+    )
+    owner_id = _owner_id("budget-reconcile-over@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    client.put(
+        "/api/v1/usage/budget",
+        headers=headers,
+        json={"monthly_limit_microusd": 800_000},
+    )
+    db = TestingSession()
+    try:
+        assert claim_next_job(db, "budget-reconcile-over-worker", job_id=job_id) is not None
+        reserve_max_cost(
+            db, job_id=job_id, owner_id=owner_id,
+            provider_id="paid-test-provider", max_cost_microusd=200_000,
+        )
+        db.get(GenerationJob, job_id).status = "failed"
+        db.commit()
+    finally:
+        db.close()
+
+    response = client.post(
+        f"/api/v1/usage/reconciliation/{job_id}",
+        headers=headers,
+        json={
+            "provider_id": "paid-test-provider",
+            "actual_cost_microusd": 200_001,
+            "confirmed_from_provider_billing": True,
+        },
+    )
+    assert response.status_code == 409
+    db = TestingSession()
+    try:
+        reservation = db.query(BudgetReservation).filter_by(
+            generation_job_id=job_id
+        ).one()
+        budget = db.query(UserBudget).filter_by(owner_id=owner_id).one()
+        assert reservation.status == "reserved"
+        assert budget.reserved_microusd == 200_000
+        assert db.query(UsageRecord).filter_by(generation_job_id=job_id).count() == 0
+    finally:
+        db.close()
