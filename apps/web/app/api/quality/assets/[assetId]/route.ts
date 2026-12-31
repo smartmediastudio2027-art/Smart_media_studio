@@ -1,7 +1,9 @@
+import { hasSameOrigin } from "@/lib/csrf";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
-export async function POST(_request: Request, context: { params: Promise<{ assetId: string }> }) {
+export async function POST(request: Request, context: { params: Promise<{ assetId: string }> }) {
+  if (!hasSameOrigin(request)) return NextResponse.json({ detail: "مبدأ درخواست معتبر نیست." }, { status: 403 });
   const baseUrl = process.env.API_INTERNAL_URL;
   const token = (await cookies()).get("sms_session")?.value;
   if (!token) return NextResponse.json({ detail: "برای بررسی فایل وارد شوید." }, { status: 401 });
