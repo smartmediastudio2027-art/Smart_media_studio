@@ -142,7 +142,7 @@ export default function StudioClient() {
       }
       await loadMedia();
       setMessage(t.uploadSuccess);
-    } catch { setMessage("ارتباط با سرویس برقرار نشد."); }
+    } catch { setMessage(t.serviceUnavailable); }
     finally { setBusy(false); }
   }
 
@@ -174,7 +174,7 @@ export default function StudioClient() {
 
   return <main className="shell">
     <header className="topbar">
-      <div className="brand-mark" aria-hidden="true">م</div>
+      <div className="brand-mark" aria-hidden="true">S</div>
       <div><p className="eyebrow">SMART MEDIA STUDIO</p><h1>{t.appName}</h1></div>
       <div className="locale-control"><label htmlFor="locale-select">{t.localeLabel}</label><select id="locale-select" value={locale} onChange={(event) => { const value = event.target.value; if (isLocale(value)) setLocale(value); }}>{Object.entries(LOCALES).map(([code, item]) => <option key={code} value={code}>{item.label}</option>)}</select></div>
       <span className="version">{t.version}</span>
