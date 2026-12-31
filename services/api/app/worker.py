@@ -8,13 +8,16 @@ import logging
 import os
 import socket
 import uuid
+from pathlib import Path
+from uuid import uuid4
 
 from sqlalchemy import select
 
 from app.db import SessionLocal
+from app.config import settings
 from app.budget import release_reservation, reserve_max_cost
 from app.job_queue import claim_next_job, finish_job, recover_expired_jobs, renew_lease, retry_job
-from app.models import GenerationJob
+from app.models import GenerationJob, MediaAsset
 from app.providers.base import (
     GenerationRequest,
     ProviderOutcomeUnknownError,
@@ -167,17 +170,56 @@ async def process_one_job() -> bool:
     if lease_lost.is_set():
         return True
 
-    with SessionLocal() as db:
-        finished = finish_job(
-            db, job_id, WORKER_ID,
-            succeeded=result.status == "succeeded",
-            error=None if result.status == "succeeded" else "Provider returned a non-success status.",
-            provider_id=result.provider_id,
-            provider_job_id=result.provider_job_id,
-            usage_cost_microusd=result.cost_microusd,
-            usage_quantity=result.usage_quantity,
-            usage_unit=result.usage_unit,
-        )
+    output_path: Path | None = None
+    try:
+        with SessionLocal() as db:
+            output_asset_id = None
+            if result.output_text is not None:
+                encoded = result.output_text.encode("utf-8")
+                if not encoded or len(encoded) > 2_000_000:
+                    raise ValueError("Generated text output is empty or exceeds the 2 MB limit.")
+                media_root = Path(settings.media_storage_path).resolve()
+                media_root.mkdir(parents=True, exist_ok=True)
+                stored_name = f"{uuid4().hex}.txt"
+                output_path = media_root / stored_name
+                temporary_path = media_root / f".{stored_name}.part"
+                try:
+                    temporary_path.write_bytes(encoded)
+                    temporary_path.replace(output_path)
+                finally:
+                    temporary_path.unlink(missing_ok=True)
+                asset = MediaAsset(
+                    owner_id=job_owner_id,
+                    original_filename=f"generation-{job_id[:8]}.txt",
+                    stored_filename=stored_name,
+                    mime_type="text/plain",
+                    size_bytes=len(encoded),
+                )
+                db.add(asset)
+                db.flush()
+                output_asset_id = asset.id
+            elif request.modality == "text" and result.status == "succeeded":
+                raise ValueError("Text provider reported success without a text output.")
+
+            finished = finish_job(
+                db, job_id, WORKER_ID,
+                succeeded=result.status == "succeeded",
+                error=None if result.status == "succeeded" else "Provider returned a non-success status.",
+                provider_id=result.provider_id,
+                provider_job_id=result.provider_job_id,
+                output_asset_id=output_asset_id,
+                usage_cost_microusd=result.cost_microusd,
+                usage_quantity=result.usage_quantity,
+                usage_unit=result.usage_unit,
+            )
+            if not finished:
+                db.rollback()
+                if output_path is not None:
+                    output_path.unlink(missing_ok=True)
+    except Exception:
+        if output_path is not None:
+            output_path.unlink(missing_ok=True)
+        raise
     return True
 
 
