@@ -34,5 +34,8 @@ def test_safety_capabilities_are_transparent_and_fail_closed(client, monkeypatch
     assert payload["moderation"]["text_filter_is_semantic"] is False
     assert payload["moderation"]["image_video_audio_ready"] is False
     assert payload["moderation"]["image_video_audio_generation_enabled"] is False
+    assert payload["moderation"]["media_transformations_enabled"] is False
+    assert payload["moderation"]["audio_transcription_enabled"] is False
+    assert payload["moderation"]["subtitle_rendering_enabled"] is False
     assert payload["moderation"]["fail_closed_when_media_moderation_unavailable"] is True
     assert payload["moderation"]["hosted_paid_moderation_enabled"] is False
