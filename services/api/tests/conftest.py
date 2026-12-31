@@ -7,7 +7,7 @@ from sqlalchemy.pool import StaticPool
 from app.config import settings
 from app.db import Base, get_db
 from app.main import app
-from app.routers import auth as auth_routes, generation as generation_routes, media as media_routes
+from app.routers import auth as auth_routes, generation as generation_routes, media as media_routes, quality as quality_routes
 
 
 engine = create_engine(
@@ -23,6 +23,7 @@ def client(monkeypatch):
     monkeypatch.setattr(auth_routes, "enforce_rate_limit", lambda *args, **kwargs: None)
     monkeypatch.setattr(generation_routes, "enforce_rate_limit", lambda *args, **kwargs: None)
     monkeypatch.setattr(media_routes, "enforce_rate_limit", lambda *args, **kwargs: None)
+    monkeypatch.setattr(quality_routes, "enforce_rate_limit", lambda *args, **kwargs: None)
     Base.metadata.create_all(bind=engine)
     monkeypatch.setattr(settings, "jwt_secret_key", "test-secret-key-with-at-least-32-characters")
 
