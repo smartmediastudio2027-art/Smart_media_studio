@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.dependencies import get_current_user
-from app.models import UsageRecord, User, UserBudget
-from app.budget import BudgetExceededError, set_monthly_budget
+from app.models import BudgetReservation, GenerationJob, UsageRecord, User, UserBudget
+from app.budget import BudgetExceededError, reconcile_reservation, set_monthly_budget
 
 router = APIRouter(prefix="/usage", tags=["usage"])
 
