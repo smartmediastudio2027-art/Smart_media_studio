@@ -154,3 +154,38 @@ def test_local_transcription_is_disabled_by_default(tmp_path):
     settings = _settings(tmp_path / "model.bin", asr_enabled=False)
     with pytest.raises(asr.ASRNotConfiguredError, match="فعال نشده"):
         asyncio.run(asr.transcribe_persian_audio(source, settings))
+
+
+
+def test_parser_rejects_non_finite_timestamps():
+    transcript, segments = asr.parse_whisper_json({
+        "transcription": [
+            {"start": float("nan"), "end": 1.0, "text": "نامعتبر"},
+            {"start": 0.0, "end": float("inf"), "text": "نامعتبر"},
+            {"start": 0.0, "end": 1.0, "text": "معتبر"},
+        ]
+    })
+    assert transcript == "معتبر"
+    assert len(segments) == 1
+
+
+def test_local_transcription_rejects_oversized_json_output(tmp_path, monkeypatch):
+    source = tmp_path / "owned-audio.wav"
+    source.write_bytes(b"fake audio")
+    model = tmp_path / "model.bin"
+    model.write_bytes(b"model")
+    _install_fake_binary(tmp_path, monkeypatch)
+
+    async def fake_run(*args, timeout):
+        if args[0] == "ffprobe":
+            return 0, "8.5", ""
+        if args[0] == "ffmpeg":
+            Path(args[-1]).write_bytes(b"wav")
+            return 0, "", ""
+        output_base = Path(args[args.index("-of") + 1])
+        output_base.with_suffix(".json").write_text(" " * (4 * 1024 * 1024 + 1), encoding="utf-8")
+        return 0, "", ""
+
+    monkeypatch.setattr(asr, "_run", fake_run)
+    with pytest.raises(asr.ASRError, match="حجم خروجی"):
+        asyncio.run(asr.transcribe_persian_audio(source, _settings(model)))
