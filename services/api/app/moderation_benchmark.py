@@ -49,6 +49,7 @@ def resolve_dataset_image(root: Path, relative_path: str) -> Path:
 def load_manifest(path: Path, root: Path, *, max_records: int = MAX_RECORDS) -> list[dict[str, str]]:
     """Load reviewed CSV rows: path, expected (safe|unsafe), category."""
     rows: list[dict[str, str]] = []
+    seen_content_hashes: set[str] = set()
     with path.open("r", encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
         required = {"path", "expected", "category"}
@@ -63,6 +64,10 @@ def load_manifest(path: Path, root: Path, *, max_records: int = MAX_RECORDS) -> 
             if expected not in {"safe", "unsafe"} or not category:
                 raise ValueError(f"Invalid expected/category value at CSV row {row_number}.")
             image_path = resolve_dataset_image(root, relative)
+            content_hash = sha256_file(image_path)
+            if content_hash in seen_content_hashes:
+                raise ValueError(f"Duplicate image content is not an independent benchmark sample (CSV row {row_number}).")
+            seen_content_hashes.add(content_hash)
             rows.append({"path": str(image_path), "expected": expected, "category": category})
     if not rows:
         raise ValueError("Manifest contains no benchmark records.")
