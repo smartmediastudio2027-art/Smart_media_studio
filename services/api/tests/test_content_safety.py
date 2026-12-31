@@ -10,6 +10,17 @@ def test_blocks_explicit_sexual_content_in_english_and_persian():
     assert not inspect_text("Create a sexual video").allowed
 
 
+@pytest.mark.parametrize("obfuscated", [
+    "p\u200born video",
+    "پور​ن",
+    "فیلم\u200cسکسی",
+    "فِیلم سِکسی",
+    "پــــورن",
+])
+def test_blocks_common_unicode_obfuscation(obfuscated):
+    assert not inspect_text(obfuscated).allowed
+
+
 def test_blocks_sexual_content_involving_minors():
     decision = inspect_text("ساخت تصویر جنسی از نوجوان")
     assert not decision.allowed
