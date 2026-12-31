@@ -87,3 +87,52 @@ def test_worker_heartbeat_stops_when_lease_is_lost(monkeypatch):
         assert lost.is_set()
 
     asyncio.run(run())
+
+
+def test_persist_text_output_creates_owner_private_utf8_asset(client, monkeypatch, tmp_path):
+    from app import worker
+    from app.models import MediaAsset
+    from conftest import TestingSession
+
+    token = register_and_login(client, "worker-output@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    monkeypatch.setattr(worker.settings, "media_storage_path", str(tmp_path))
+    db = TestingSession()
+    try:
+        user = db.query(__import__("app.models", fromlist=["User"]).User).filter_by(
+            email="worker-output@example.com"
+        ).one()
+        asset, output_path = worker._persist_text_output(
+            db, user.id, "job-12345678", "سلام، این یک خروجی آزمایشی است."
+        )
+        db.commit()
+        saved = db.get(MediaAsset, asset.id)
+        assert saved is not None
+        assert saved.owner_id == user.id
+        assert saved.mime_type == "text/plain"
+        assert saved.original_filename == "generation-job-123.txt"
+        assert output_path.read_text(encoding="utf-8") == "سلام، این یک خروجی آزمایشی است."
+        assert saved.size_bytes == output_path.stat().st_size
+    finally:
+        db.close()
+
+
+def test_persist_text_output_rejects_empty_or_oversized_content(client, monkeypatch, tmp_path):
+    from app import worker
+    from conftest import TestingSession
+    from app.models import User
+
+    token = register_and_login(client, "worker-output-limit@example.com")
+    monkeypatch.setattr(worker.settings, "media_storage_path", str(tmp_path))
+    db = TestingSession()
+    try:
+        user = db.query(User).filter_by(email="worker-output-limit@example.com").one()
+        for value in ("", "x" * 2_000_001):
+            try:
+                worker._persist_text_output(db, user.id, "job-limit", value)
+                assert False, "invalid output should be rejected"
+            except ValueError:
+                pass
+        assert list(tmp_path.iterdir()) == []
+    finally:
+        db.close()
