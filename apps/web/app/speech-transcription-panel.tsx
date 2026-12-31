@@ -1,0 +1,91 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import type { Locale } from "../lib/i18n/locales";
+
+type MediaAsset = {
+  id: string;
+  filename: string;
+  mime_type: string;
+  size_bytes: number;
+  created_at: string;
+};
+
+type SpeechResult = {
+  detail?: string;
+  normalized_transcript?: string;
+  status?: string;
+  estimated_words_per_minute?: number;
+  engine?: string;
+  notice?: string;
+  checks?: Array<{ code: string; passed: boolean; message: string }>;
+};
+
+const copy: Record<Locale, {
+  title: string; intro: string; choose: string; run: string; running: string;
+  noAudio: string; selectAudio: string; transcript: string; speed: string;
+  pass: string; review: string; notice: string; error: string;
+}> = {
+  fa: { title: "تبدیل گفتار فارسی به متن", intro: "فایل صوتی بارگذاری‌شده را با موتور محلی بررسی کنید؛ نتیجه خودکار است و نیاز به بازبینی دارد.", choose: "انتخاب فایل صوتی", run: "تبدیل و ارزیابی", running: "در حال پردازش…", noAudio: "ابتدا یک فایل صوتی بارگذاری کنید.", selectAudio: "یک فایل صوتی انتخاب کنید", transcript: "متن تشخیص‌داده‌شده", speed: "سرعت گفتار تخمینی", pass: "بررسی اولیه مناسب", review: "نیازمند بازبینی", notice: "تشخیص خودکار ممکن است اشتباه داشته باشد؛ به‌ویژه نام‌ها و اصطلاحات حقوقی را کنترل کنید.", error: "پردازش انجام نشد." },
+  en: { title: "Persian speech to text", intro: "Transcribe an uploaded audio file locally. Automatic results require review.", choose: "Choose audio", run: "Transcribe and check", running: "Processing…", noAudio: "Upload an audio file first.", selectAudio: "Select an audio file", transcript: "Recognized transcript", speed: "Estimated speech rate", pass: "Initial checks passed", review: "Review required", notice: "Automatic transcription can be wrong. Check names and specialist terms.", error: "Processing failed." },
+  ar: { title: "تحويل الكلام الفارسي إلى نص", intro: "حوّل ملفاً صوتياً مرفوعاً محلياً؛ النتيجة الآلية تحتاج إلى مراجعة.", choose: "اختر ملفاً صوتياً", run: "تحويل وفحص", running: "جارٍ المعالجة…", noAudio: "ارفع ملفاً صوتياً أولاً.", selectAudio: "اختر ملفاً صوتياً", transcript: "النص المتعرّف عليه", speed: "سرعة الكلام المقدّرة", pass: "اجتاز الفحص الأولي", review: "يتطلب المراجعة", notice: "قد يحتوي التفريغ الآلي على أخطاء؛ راجع الأسماء والمصطلحات.", error: "فشلت المعالجة." },
+  tr: { title: "Farsça konuşmayı metne çevir", intro: "Yüklenen ses dosyasını yerel olarak yazıya dökün. Otomatik sonuç gözden geçirilmelidir.", choose: "Ses dosyası seç", run: "Dönüştür ve denetle", running: "İşleniyor…", noAudio: "Önce bir ses dosyası yükleyin.", selectAudio: "Bir ses dosyası seçin", transcript: "Tanınan metin", speed: "Tahmini konuşma hızı", pass: "İlk kontroller başarılı", review: "İnceleme gerekli", notice: "Otomatik döküm hatalı olabilir; adları ve terimleri kontrol edin.", error: "İşlem başarısız." },
+  de: { title: "Persische Sprache zu Text", intro: "Eine hochgeladene Audiodatei lokal transkribieren. Automatische Ergebnisse müssen geprüft werden.", choose: "Audiodatei wählen", run: "Transkribieren und prüfen", running: "Wird verarbeitet…", noAudio: "Bitte zuerst eine Audiodatei hochladen.", selectAudio: "Audiodatei auswählen", transcript: "Erkannter Text", speed: "Geschätzte Sprechgeschwindigkeit", pass: "Erste Prüfung bestanden", review: "Überprüfung erforderlich", notice: "Automatische Transkription kann Fehler enthalten. Namen und Fachbegriffe prüfen.", error: "Verarbeitung fehlgeschlagen." },
+  fr: { title: "Transcription du persan", intro: "Transcrivez localement un fichier audio envoyé. Le résultat automatique doit être vérifié.", choose: "Choisir un fichier audio", run: "Transcrire et vérifier", running: "Traitement…", noAudio: "Veuillez d’abord importer un fichier audio.", selectAudio: "Sélectionner un fichier audio", transcript: "Texte reconnu", speed: "Débit estimé", pass: "Contrôle initial réussi", review: "Vérification nécessaire", notice: "La transcription automatique peut comporter des erreurs. Vérifiez les noms et les termes.", error: "Échec du traitement." },
+};
+
+export default function SpeechTranscriptionPanel({ locale, media }: { locale: Locale; media: MediaAsset[] }) {
+  const strings = copy[locale];
+  const audioFiles = useMemo(() => media.filter((asset) => asset.mime_type.startsWith("audio/")), [media]);
+  const [assetId, setAssetId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<SpeechResult | null>(null);
+
+  async function transcribe() {
+    if (!assetId || busy) return;
+    setBusy(true);
+    setError("");
+    setResult(null);
+    try {
+      const response = await fetch("/api/quality/speech/assets/" + assetId + "/transcribe", {
+        method: "POST",
+        cache: "no-store",
+      });
+      const data = await response.json() as SpeechResult;
+      if (!response.ok) {
+        setError(data.detail ?? strings.error);
+        return;
+      }
+      setResult(data);
+    } catch {
+      setError(strings.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="speech-panel" aria-labelledby="speech-panel-title">
+    <div className="section-heading"><div><p className="eyebrow">AI SPEECH QUALITY</p><h2 id="speech-panel-title">{strings.title}</h2></div></div>
+    <p className="muted">{strings.intro}</p>
+    {audioFiles.length ? <>
+      <div className="speech-controls">
+        <label htmlFor="speech-asset">{strings.choose}</label>
+        <select id="speech-asset" value={assetId} onChange={(event) => { setAssetId(event.target.value); setResult(null); setError(""); }}>
+          <option value="">{strings.selectAudio}</option>
+          {audioFiles.map((asset) => <option key={asset.id} value={asset.id}>{asset.filename}</option>)}
+        </select>
+        <button type="button" disabled={!assetId || busy} onClick={() => void transcribe()}>{busy ? strings.running : strings.run}</button>
+      </div>
+    </> : <p className="empty-state">{strings.noAudio}</p>}
+    {error && <p className="notice" role="alert">{error}</p>}
+    {result && <div className="speech-result" aria-live="polite">
+      <p className="speech-result-status">{result.status === "preflight_pass" ? strings.pass : strings.review}</p>
+      <h3>{strings.transcript}</h3>
+      <p className="speech-transcript" dir="rtl">{result.normalized_transcript}</p>
+      {typeof result.estimated_words_per_minute === "number" && <p className="muted">{strings.speed}: {result.estimated_words_per_minute} {locale === "fa" ? "واژه در دقیقه" : "WPM"}</p>}
+      {result.checks?.map((check) => <p className="speech-check" key={check.code}><span aria-hidden="true">{check.passed ? "✓" : "!"}</span> {check.message}</p>)}
+      <p className="muted">{result.notice ?? strings.notice}</p>
+    </div>}
+  </section>;
+}
