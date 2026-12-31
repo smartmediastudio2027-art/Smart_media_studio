@@ -31,6 +31,16 @@ class GenerationOrchestrator:
         self.failure_threshold = failure_threshold
         self.cooldown_seconds = cooldown_seconds
         self._circuits: dict[str, Circuit] = {}
+        self._round_robin: dict[str, int] = {}
+
+    def _rotated_candidates(self, modality: str, language: str, tier: str):
+        candidates = self.registry.candidates(modality, language, tier)
+        if not candidates:
+            return candidates
+        key = f"{modality}:{tier}"
+        start = self._round_robin.get(key, 0) % len(candidates)
+        self._round_robin[key] = (start + 1) % len(candidates)
+        return candidates[start:] + candidates[:start]
 
     def _available(self, provider_id: str) -> bool:
         circuit = self._circuits.get(provider_id)
@@ -47,8 +57,8 @@ class GenerationOrchestrator:
 
     async def submit(self, request: GenerationRequest) -> GenerationResult:
         async with self._semaphore:
-            primary = self.registry.candidates(request.modality, request.language, "primary")
-            standby = self.registry.candidates(request.modality, request.language, "standby")
+            primary = self._rotated_candidates(request.modality, request.language, "primary")
+            standby = self._rotated_candidates(request.modality, request.language, "standby")
             last_error: Exception | None = None
             attempted = set()
             for provider in primary + standby:
