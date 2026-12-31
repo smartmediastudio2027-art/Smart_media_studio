@@ -63,3 +63,8 @@ Smart Media Studio برای تولید محتوای خلاقانه، آموزش�
 ## نمایش وضعیت واقعی کنترل ایمنی در API
 
 مسیر `GET /api/v1/capabilities/safety` وضعیت سیاست و آمادگی واقعی moderation را گزارش می‌کند. این مسیر عمداً وضعیت فیلتر متنی را «بررسی واژگانی محدود» معرفی می‌کند و وضعیت رسانه غیرمتنی را false نگه می‌دارد تا زمانی که مدل واقعی، داده ارزیابی مستقل، آزمون خطا و اتصال API/Worker تکمیل شود. این گزارش، ادعای گواهی یا تضمین ایمنی نیست.
+
+
+## Speech transcription safety gate
+
+The authenticated audio-to-text endpoint is also a media transformation: it creates a text derivative from an uploaded audio asset. It therefore remains fail-closed while `NON_TEXT_MODERATION_READY` is false. This prevents the transcription path from bypassing the media safety readiness gate. Enabling it requires validated source-media moderation and inspection of the resulting transcript; the current lexical text filter alone is not a semantic safety guarantee.
