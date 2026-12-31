@@ -39,6 +39,7 @@ npm run dev
 - `POST /api/v1/auth/register` — ثبت‌نام با ایمیل و گذرواژه حداقل ۱۲ نویسه
 - `POST /api/v1/auth/login` — ورود و دریافت JWT با اعتبار ۲۰ دقیقه
 - `GET /api/v1/auth/me` — اطلاعات حساب جاری (نیازمند Bearer token)
+- `GET /api/v1/capabilities/languages` — فهرست زبان‌های رابط و وضعیت راستی‌آزمایی پشتیبانی موتورهای تولید
 - `POST /api/v1/projects` — ایجاد پروژه؛ فیلدهای اختیاری `content_language`، `voice_language` و `subtitle_language` با کدهای `fa`, `en`, `ar`, `tr`, `de`, `fr` (پیش‌فرض هر سه `fa`)
 - `GET /api/v1/projects` — فهرست پروژه‌های متعلق به کاربر
 - `GET /api/v1/projects/{id}` — مشاهده پروژه متعلق به کاربر
