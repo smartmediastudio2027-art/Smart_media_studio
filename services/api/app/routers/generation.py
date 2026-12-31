@@ -102,7 +102,49 @@ def get_generation_job_summary(user: User = Depends(get_current_user), db: Sessi
     for job_status, count in rows:
         if job_status in counts:
             counts[job_status] = int(count)
-    return {"total": sum(counts.values()), "by_status": counts}
+    failed_errors = db.scalars(
+        select(GenerationJob.last_error).where(
+            GenerationJob.owner_id == user.id,
+            GenerationJob.status == "failed",
+        )
+    ).all()
+    failure_categories = {
+        "provider_unavailable": 0,
+        "provider_rejected": 0,
+        "lease_expired": 0,
+        "safety_blocked": 0,
+        "quality_check": 0,
+        "other": 0,
+    }
+    for raw_error in failed_errors:
+        error = (raw_error or "").casefold()
+        if "lease expired" in error:
+            category = "lease_expired"
+        elif "provider temporarily unavailable" in error or "timeout" in error or "unavailable" in error:
+            category = "provider_unavailable"
+        elif "provider rejected" in error or "rejected" in error:
+            category = "provider_rejected"
+        elif "safety" in error or "blocked" in error:
+            category = "safety_blocked"
+        elif "quality" in error or "validation" in error:
+            category = "quality_check"
+        else:
+            category = "other"
+        failure_categories[category] += 1
+
+    retrying = db.scalar(
+        select(func.count(GenerationJob.id)).where(
+            GenerationJob.owner_id == user.id,
+            GenerationJob.status == "queued",
+            GenerationJob.attempts > 0,
+        )
+    ) or 0
+    return {
+        "total": sum(counts.values()),
+        "by_status": counts,
+        "retrying": int(retrying),
+        "failure_categories": failure_categories,
+    }
 
 
 @router.get("/{job_id}", response_model=GenerationJobPublic)
