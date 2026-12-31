@@ -111,3 +111,9 @@
 - [x] طراحی واکنش‌گرای اولیه مرکز راهنما برای موبایل و دسکتاپ
 - [ ] آزمون کاربردپذیری روی موبایل و برای کاربران تازه‌کار و حرفه‌ای
 - اصل پذیرش: آموزش‌ها باید با وضعیت واقعی محصول همگام باشند و قابلیت توسعه‌نیافته را فعال جلوه ندهند.
+
+
+## In-app guide
+- [x] Initial localized help center and quick-start guide.
+- [x] Interactive onboarding tour with localized next/previous/skip controls and target highlighting.
+- [ ] Context-sensitive help, searchable lessons, video walkthroughs and usability testing.
