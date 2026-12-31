@@ -7,7 +7,7 @@ from app.routers import auth, media, projects
 app = FastAPI(
     title=settings.app_name,
     version="0.3.0",
-    description="API پایه حساب کاربری و مدیریت پروژه استودیوی هوشمند",
+    description="API حساب کاربری، مدیریت پروژه و کتابخانه رسانه‌ای خصوصی استودیوی هوشمند",
     docs_url="/docs" if settings.app_env != "production" else None,
     redoc_url=None,
 )
@@ -30,4 +30,4 @@ def root() -> dict[str, str]:
 
 @app.get(f"{settings.api_prefix}/health", tags=["system"])
 def health() -> dict[str, str]:
-    return {"status": "ok", "service": "api", "version": "0.2.0"}
+    return {"status": "ok", "service": "api", "version": "0.3.0"}
