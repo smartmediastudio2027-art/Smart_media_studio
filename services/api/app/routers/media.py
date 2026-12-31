@@ -82,7 +82,7 @@ async def upload_media(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    # Uploads consume disk and bandwidth; apply a per-user/IP budget before reading the body.
+    # Apply the per-user/IP budget before copying the parsed upload into permanent storage.
     enforce_rate_limit(request, "media-upload", user.id, 20, 600)
     mime_type = (file.content_type or "").lower()
     if mime_type not in ALLOWED_TYPES:
