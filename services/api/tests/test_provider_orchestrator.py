@@ -137,3 +137,68 @@ def test_registry_rejects_unknown_pricing_or_unverified_commercial_terms():
         registry.register(unknown_price)
     with pytest.raises(ValueError, match="commercial-use terms"):
         registry.register(unverified_rights)
+
+
+def test_paid_provider_requires_max_quote_and_budget_reservation_before_submit():
+    @dataclass
+    class PaidProvider:
+        descriptor: ProviderDescriptor
+        calls: int = 0
+
+        async def estimate_max_cost_microusd(self, request):
+            return 240_000
+
+        async def submit(self, request):
+            self.calls += 1
+            return GenerationResult(
+                self.descriptor.provider_id, "paid-job-1", "succeeded",
+                cost_microusd=190_000, usage_quantity=1, usage_unit="image",
+            )
+
+    registry = ProviderRegistry(allow_paid_providers=True)
+    provider = PaidProvider(ProviderDescriptor(
+        "paid-quoted", "Paid quoted provider", ("image",),
+        pricing_model="per_image", commercial_use_verified=True, enabled=True,
+    ))
+    registry.register(provider)
+    orchestrator = GenerationOrchestrator(registry)
+    reservations = []
+
+    async def reserve(provider_id, maximum):
+        reservations.append((provider_id, maximum))
+
+    result = asyncio.run(orchestrator.submit(
+        GenerationRequest("project-1", "image", "test", "fa"),
+        reserve_budget=reserve,
+    ))
+    assert reservations == [("paid-quoted", 240_000)]
+    assert result.cost_microusd == 190_000
+    assert provider.calls == 1
+
+
+def test_paid_provider_without_budget_gate_is_blocked_before_submit():
+    @dataclass
+    class PaidProvider:
+        descriptor: ProviderDescriptor
+        calls: int = 0
+
+        async def estimate_max_cost_microusd(self, request):
+            return 100_000
+
+        async def submit(self, request):
+            self.calls += 1
+            return GenerationResult(self.descriptor.provider_id, "paid-job-2", "succeeded", cost_microusd=10)
+
+    from app.providers.base import ProviderRejectedError
+
+    registry = ProviderRegistry(allow_paid_providers=True)
+    provider = PaidProvider(ProviderDescriptor(
+        "paid-no-gate", "Paid without gate", ("image",),
+        pricing_model="per_image", commercial_use_verified=True, enabled=True,
+    ))
+    registry.register(provider)
+    with pytest.raises(ProviderRejectedError, match="budget gate"):
+        asyncio.run(GenerationOrchestrator(registry).submit(
+            GenerationRequest("project-1", "image", "test", "fa")
+        ))
+    assert provider.calls == 0
