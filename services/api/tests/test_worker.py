@@ -136,3 +136,76 @@ def test_persist_text_output_rejects_empty_or_oversized_content(client, monkeypa
         assert list(tmp_path.iterdir()) == []
     finally:
         db.close()
+
+
+def test_worker_completes_text_job_and_persists_private_download(client, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from app import worker
+    from app.models import GenerationJob
+    from app.providers.base import GenerationResult, ProviderDescriptor
+    from app.providers.registry import ProviderRegistry
+    from conftest import TestingSession
+
+    token = register_and_login(client, "worker-text-result@example.com")
+    headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": "worker-text-output-0001"}
+    project = client.post("/api/v1/projects", headers=headers, json={"name": "تولید متن"}).json()
+    response = client.post("/api/v1/generation-jobs", headers=headers, json={
+        "project_id": project["id"],
+        "modality": "text",
+        "prompt": "یک سناریوی فارسی بساز",
+        "language": "fa",
+    })
+    assert response.status_code == 202
+    job_id = response.json()["id"]
+
+    class FakeProvider:
+        descriptor = ProviderDescriptor(
+            provider_id="test-local-text",
+            display_name="Test local text",
+            modalities=("text",),
+            supported_languages=("fa",),
+            pricing_model="free",
+            commercial_use_verified=True,
+            enabled=True,
+            tier="primary",
+        )
+
+    class FakeOrchestrator:
+        async def submit(self, request, **kwargs):
+            return GenerationResult(
+                provider_id="test-local-text",
+                provider_job_id="test-response-1",
+                status="succeeded",
+                output_text="متن فارسی تولیدشده",
+                cost_microusd=0,
+                usage_quantity=12,
+                usage_unit="tokens",
+            )
+
+    registry = ProviderRegistry()
+    registry.register(FakeProvider())
+    monkeypatch.setattr(worker, "provider_registry", registry)
+    monkeypatch.setattr(worker, "orchestrator", FakeOrchestrator())
+    monkeypatch.setattr(worker, "SessionLocal", TestingSession)
+    monkeypatch.setattr(worker.settings, "media_storage_path", str(tmp_path))
+
+    assert asyncio.run(worker.process_one_job()) is True
+
+    db = TestingSession()
+    try:
+        job = db.get(GenerationJob, job_id)
+        assert job.status == "succeeded"
+        assert job.provider_id == "test-local-text"
+        assert job.output_asset_id
+        asset_id = job.output_asset_id
+        from app.models import MediaAsset
+        asset = db.get(MediaAsset, asset_id)
+        assert asset is not None and asset.owner_id == job.owner_id
+        stored_path = tmp_path / asset.stored_filename
+        assert stored_path.read_text(encoding="utf-8") == "متن فارسی تولیدشده"
+    finally:
+        db.close()
+
+    downloaded = client.get(f"/api/v1/media/{asset_id}/download", headers=headers)
+    assert downloaded.status_code == 200
+    assert downloaded.content.decode("utf-8") == "متن فارسی تولیدشده"
