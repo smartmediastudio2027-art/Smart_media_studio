@@ -73,3 +73,32 @@ def get_provider_capabilities() -> dict:
         },
         "notice": ("Provider adapters are connected to the durable worker; language quality still requires benchmark testing." if descriptors else "no real provider adapter is connected or enabled yet."),
     }
+
+
+@router.get("/safety")
+def get_safety_capabilities() -> dict:
+    """Expose the real moderation readiness without overstating protection."""
+    from app.content_safety import NON_TEXT_MODERATION_READY
+
+    return {
+        "policy": {
+            "explicit_sexual_content": "prohibited",
+            "sexual_content_involving_minors": "prohibited",
+            "non_consensual_sexual_deepfakes": "prohibited",
+            "non_explicit_educational_medical_artistic": "permitted_subject_to_review",
+        },
+        "moderation": {
+            "text_filter": "limited_lexical_first_pass",
+            "text_filter_is_semantic": False,
+            "image_video_audio_ready": bool(NON_TEXT_MODERATION_READY),
+            "image_video_audio_generation_enabled": bool(NON_TEXT_MODERATION_READY),
+            "fail_closed_when_media_moderation_unavailable": True,
+            "hosted_paid_moderation_enabled": False,
+        },
+        "limitations": [
+            "Lexical text checks can miss indirect or obfuscated requests.",
+            "The current local image model adapter is not integrated into API or worker flows.",
+            "A basic NSFW classifier does not establish age, consent, identity, or deepfake status.",
+            "A no-flag result is not a guarantee of safety or legal compliance.",
+        ],
+    }
