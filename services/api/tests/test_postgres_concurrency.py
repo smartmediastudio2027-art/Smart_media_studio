@@ -14,7 +14,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.db import Base
 from app.job_queue import claim_next_job
-from app.models import GenerationJob, Project, User
+from app.models import GenerationJob, Project, User, UserBudget
 
 
 DATABASE_URL = os.getenv("TEST_DATABASE_URL")
@@ -142,7 +142,7 @@ def test_concurrent_paid_reservations_cannot_exceed_monthly_budget():
 
         assert sorted(results) == [False, True]
         with Session() as db:
-            budget = db.query(__import__("app.models", fromlist=["UserBudget"]).UserBudget).filter_by(
+            budget = db.query(UserBudget).filter_by(
                 owner_id=owner_id
             ).one()
             assert budget.reserved_microusd == 400_000
