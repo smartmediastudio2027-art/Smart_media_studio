@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { DEFAULT_LOCALE, getLocaleDirection, isLocale, LOCALES, type Locale } from "../lib/i18n/locales";
+import { getMessages } from "../lib/i18n/messages";
 
 type User = { id: string; email: string; created_at: string };
 type Project = { id: string; name: string; description: string; created_at: string; updated_at: string };
@@ -11,6 +12,7 @@ type ApiError = { detail?: string };
 export default function StudioClient() {
   const [user, setUser] = useState<User | null>(null);
   const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
+  const t = getMessages(locale);
   const [projects, setProjects] = useState<Project[]>([]);
   const [media, setMedia] = useState<MediaAsset[]>([]);
   const [email, setEmail] = useState("");
@@ -46,7 +48,7 @@ export default function StudioClient() {
           if (mediaResponse.ok && active) setMedia(await mediaResponse.json() as MediaAsset[]);
         }
       })
-      .catch(() => { if (active) setMessage("فعلاً ارتباط با سرویس برقرار نشد."); });
+      .catch(() => { if (active) setMessage(t.connectionFailed); });
     return () => { active = false; };
   }, []);
 
@@ -62,7 +64,7 @@ export default function StudioClient() {
         });
         if (!registration.ok) {
           const error = await registration.json() as ApiError;
-          setMessage(error.detail ?? "ثبت‌نام انجام نشد.");
+          setMessage(error.detail ?? t.registrationFailed);
           return;
         }
       }
@@ -72,18 +74,18 @@ export default function StudioClient() {
       });
       if (!response.ok) {
         const error = await response.json() as ApiError;
-        setMessage(error.detail ?? "ورود انجام نشد.");
+        setMessage(error.detail ?? t.loginFailed);
         return;
       }
       const me = await fetch("/api/auth/me", { cache: "no-store" });
-      if (!me.ok) { setMessage("ورود انجام شد، اما دریافت مشخصات حساب ناموفق بود."); return; }
+      if (!me.ok) { setMessage(t.loginProfileFailed); return; }
       const data = await me.json() as { user: User };
       setUser(data.user);
       setPassword("");
       await Promise.all([loadProjects(), loadMedia()]);
-      setMessage("با موفقیت وارد شدید.");
+      setMessage(t.loginSuccess);
     } catch {
-      setMessage("ارتباط با سرویس برقرار نشد. تنظیمات سرور را بررسی کنید.");
+      setMessage(t.serviceUnavailable);
     } finally {
       setBusy(false);
     }
@@ -101,13 +103,13 @@ export default function StudioClient() {
       });
       if (!response.ok) {
         const error = await response.json() as ApiError;
-        setMessage(error.detail ?? "ساخت پروژه ناموفق بود.");
+        setMessage(error.detail ?? t.projectFailed);
         return;
       }
       setProjectName("");
       setProjectDescription("");
       await loadProjects();
-      setMessage("پروژه ساخته شد.");
+      setMessage(t.projectCreated);
     } catch { setMessage("ارتباط با سرویس برقرار نشد."); }
     finally { setBusy(false); }
   }
@@ -122,22 +124,22 @@ export default function StudioClient() {
       const response = await fetch("/api/media", { method: "POST", body: form });
       if (!response.ok) {
         const error = await response.json() as ApiError;
-        setMessage(error.detail ?? "بارگذاری فایل انجام نشد.");
+        setMessage(error.detail ?? t.uploadFailed);
         return;
       }
       await loadMedia();
-      setMessage("فایل با موفقیت به کتابخانه اضافه شد.");
+      setMessage(t.uploadSuccess);
     } catch { setMessage("ارتباط با سرویس برقرار نشد."); }
     finally { setBusy(false); }
   }
 
   async function deleteMedia(id: string) {
-    if (!window.confirm("این فایل از کتابخانه حذف شود؟")) return;
+    if (!window.confirm(t.deleteFileConfirm)) return;
     const response = await fetch("/api/media/" + id, { method: "DELETE" });
     if (response.ok) {
       setMedia((current) => current.filter((asset) => asset.id !== id));
-      setMessage("فایل حذف شد.");
-    } else setMessage("حذف فایل انجام نشد.");
+      setMessage(t.fileDeleted);
+    } else setMessage(t.fileDeleteFailed);
   }
 
   async function logout() {
@@ -145,16 +147,16 @@ export default function StudioClient() {
     setUser(null);
     setProjects([]);
     setMedia([]);
-    setMessage("از حساب خارج شدید.");
+    setMessage(t.loggedOut);
   }
 
   async function deleteProject(id: string) {
-    if (!window.confirm("این پروژه حذف شود؟")) return;
+    if (!window.confirm(t.deleteProjectConfirm)) return;
     const response = await fetch(`/api/projects/${id}`, { method: "DELETE" });
     if (response.ok) {
       setProjects((current) => current.filter((project) => project.id !== id));
-      setMessage("پروژه حذف شد.");
-    } else setMessage("حذف پروژه انجام نشد.");
+      setMessage(t.projectDeleted);
+    } else setMessage(t.projectDeleteFailed);
   }
 
   return <main className="shell">
@@ -164,19 +166,19 @@ export default function StudioClient() {
       <div className="locale-control"><label htmlFor="locale-select">زبان رابط</label><select id="locale-select" value={locale} onChange={(event) => { const value = event.target.value; if (isLocale(value)) setLocale(value); }}>{Object.entries(LOCALES).map(([code, item]) => <option key={code} value={code}>{item.label}</option>)}</select></div>\n      <span className="version">نسخه آزمایشی ۰٫۲</span>
     </header>
 
-    {locale !== "fa" && <p className="locale-preview" role="status">انتخاب زبان و جهت نمایش ذخیره شد. ترجمه کامل متن‌های رابط کاربری این زبان هنوز در حال توسعه است.</p>}\n\n    {!user ? <section className="auth-panel">
+    {locale !== "fa" && <p className="locale-preview" role="status"></p>}\n\n    {!user ? <section className="auth-panel">
       <p className="eyebrow">فضای کاری امن</p>
-      <h2>{registerMode ? "ساخت حساب کاربری" : "ورود به استودیو"}</h2>
+      <h2>{registerMode ? t.createAccount : t.signIn}</h2>
       <p className="hero-copy">برای نگهداری و مدیریت پروژه‌های خود وارد شوید. گذرواژه باید دست‌کم ۱۲ نویسه داشته باشد.</p>
       <form className="auth-form" onSubmit={handleAuth}>
         <label htmlFor="email">ایمیل</label>
         <input id="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
         <label htmlFor="password">گذرواژه</label>
         <input id="password" type="password" autoComplete={registerMode ? "new-password" : "current-password"} minLength={registerMode ? 12 : 1} maxLength={128} required value={password} onChange={(event) => setPassword(event.target.value)} />
-        <button type="submit" disabled={busy}>{busy ? "لطفاً صبر کنید..." : registerMode ? "ثبت‌نام و ورود" : "ورود"}</button>
+        <button type="submit" disabled={busy}>{busy ? t.wait : registerMode ? t.signUpAndIn : t.signInButton}</button>
       </form>
       <button className="text-button" type="button" onClick={() => { setRegisterMode((value) => !value); setMessage(""); }}>
-        {registerMode ? "قبلاً حساب ساخته‌اید؟ ورود" : "حساب ندارید؟ ثبت‌نام کنید"}
+        {registerMode ? t.alreadyAccount : t.noAccount}
       </button>
       {message && <p className="notice" role="status">{message}</p>}
     </section> : <section className="workspace">
@@ -187,17 +189,17 @@ export default function StudioClient() {
       <form className="project-form" onSubmit={createProject}>
         <h3>ساخت پروژه جدید</h3>
         <label htmlFor="project-name">نام پروژه</label>
-        <input id="project-name" value={projectName} maxLength={120} required onChange={(event) => setProjectName(event.target.value)} placeholder="مثلاً معرفی محصول جدید" />
+        <input id="project-name" value={projectName} maxLength={120} required onChange={(event) => setProjectName(event.target.value)} placeholder=t.projectExample />
         <label htmlFor="project-description">توضیحات (اختیاری)</label>
         <textarea id="project-description" value={projectDescription} maxLength={5000} rows={3} onChange={(event) => setProjectDescription(event.target.value)} />
         <button type="submit" disabled={busy}>ایجاد پروژه</button>
       </form>
-      <div className="section-heading"><div><p className="eyebrow">PROJECTS</p><h2>پروژه‌های من</h2></div><span className="muted">{projects.length} پروژه</span></div>
+      <div className="section-heading"><div><p className="eyebrow">PROJECTS</p><h2>پروژه‌های من</h2></div><span className="muted">{projects.length} {t.projectsCount}</span></div>
       {projects.length ? <div className="project-list">{projects.map((project) => <article className="project-card" key={project.id}>
-        <div><h3>{project.name}</h3><p>{project.description || "بدون توضیحات"}</p></div>
+        <div><h3>{project.name}</h3><p>{project.description || t.noDescription}</p></div>
         <button className="danger-button" type="button" onClick={() => deleteProject(project.id)}>حذف</button>
       </article>)}</div> : <p className="empty-state">هنوز پروژه‌ای نساخته‌اید. اولین پروژه را از فرم بالا ایجاد کنید.</p>}
-      <div className="section-heading"><div><p className="eyebrow">PRIVATE MEDIA LIBRARY</p><h2>کتابخانه رسانه‌ای من</h2></div><span className="muted">{media.length} فایل</span></div>
+      <div className="section-heading"><div><p className="eyebrow">PRIVATE MEDIA LIBRARY</p><h2>کتابخانه رسانه‌ای من</h2></div><span className="muted">{media.length} {t.filesCount}</span></div>
       <div className="media-upload">
         <div><h3>افزودن فایل</h3><p>تصویر، ویدیو یا صوت؛ حداکثر ۵۰ مگابایت برای هر فایل.</p></div>
         <label className="upload-button">انتخاب و بارگذاری فایل
@@ -211,7 +213,7 @@ export default function StudioClient() {
       {message && <p className="notice" role="status">{message}</p>}
     </section>}
 
-    <section className="section-heading"><div><p className="eyebrow">WORKSPACE MODULES</p><h2>امکانات در حال توسعه</h2></div><span className="muted">۴ ماژول</span></section>
+    <section className="section-heading"><div><p className="eyebrow">WORKSPACE MODULES</p><h2>امکانات در حال توسعه</h2></div><span className="muted">{t.fourModules}</span></section>
     <section className="module-grid">
       <article className="module-card"><span className="module-index">۰۱</span><h3>ایده و سناریو</h3><p>ایده‌پردازی و آماده‌سازی سناریو</p><span className="status">در نقشه راه</span></article>
       <article className="module-card"><span className="module-index">۰۲</span><h3>شخصیت‌ها و صحنه‌ها</h3><p>مدیریت تصاویر مرجع و تداوم بصری</p><span className="status">در نقشه راه</span></article>
