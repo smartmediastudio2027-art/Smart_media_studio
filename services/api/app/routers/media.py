@@ -2,7 +2,7 @@ from pathlib import Path
 from uuid import uuid4
 import asyncio
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -13,6 +13,7 @@ from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import MediaAsset, User
 from app.quality_control import probe_media
+from app.rate_limit import enforce_rate_limit
 from app.subtitle_render import build_srt, render_subtitles
 
 router = APIRouter(prefix="/media", tags=["media"])
@@ -174,10 +175,12 @@ def preview_media(
 async def burn_subtitles(
     asset_id: str,
     payload: BurnSubtitlesInput,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
     """Render edited Persian subtitle cues into a private MP4 using local FFmpeg."""
+    enforce_rate_limit(request, "subtitle-render", user.id, 3, 600)
     asset = db.scalar(select(MediaAsset).where(
         MediaAsset.id == asset_id, MediaAsset.owner_id == user.id
     ))
