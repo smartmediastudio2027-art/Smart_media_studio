@@ -140,9 +140,20 @@ def run_benchmark(model_path: Path, manifest_path: Path, dataset_root: Path) -> 
     inputs = session.get_inputs()
     if len(inputs) != 1 or inputs[0].name != "image":
         raise ValueError("Unexpected model input contract; expected one input named 'image'.")
+    input_shape = inputs[0].shape
+    if len(input_shape) != 4 or any(
+        isinstance(actual, int) and actual != expected
+        for actual, expected in zip(input_shape, (1, 3, 224, 224))
+    ):
+        raise ValueError("Unexpected model input shape; expected NCHW [1, 3, 224, 224].")
+    if inputs[0].type != "tensor(float)":
+        raise ValueError("Unexpected model input type; expected float32 tensor.")
     outputs = session.get_outputs()
     if len(outputs) != 1:
         raise ValueError("Unexpected model output contract; expected one output.")
+    output_shape = outputs[0].shape
+    if len(output_shape) != 2 or isinstance(output_shape[-1], int) and output_shape[-1] != 3:
+        raise ValueError("Unexpected model output shape; expected [batch, 3] class scores.")
     records: list[dict[str, Any]] = []
     latencies: list[float] = []
     for row in rows:
