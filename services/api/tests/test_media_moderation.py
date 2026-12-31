@@ -140,3 +140,18 @@ def test_video_scan_fails_if_no_frames_are_extracted(tmp_path, monkeypatch):
     monkeypatch.setattr("app.media_moderation._run", lambda *a, **k: None)
     with pytest.raises(MediaModerationError):
         scan_media(media, "video", SafeClassifier())
+
+
+def test_scan_result_records_model_fingerprint_when_available(tmp_path, monkeypatch):
+    media = tmp_path / "image.png"
+    media.write_bytes(b"image")
+    monkeypatch.setattr("app.media_moderation._run", lambda *a, **k: None)
+
+    class FingerprintedClassifier:
+        model_sha256 = "a" * 64
+
+        def predict_unsafe_score(self, image_path):
+            return 0.01
+
+    result = scan_media(media, "image", FingerprintedClassifier())
+    assert result["model_sha256"] == "a" * 64
