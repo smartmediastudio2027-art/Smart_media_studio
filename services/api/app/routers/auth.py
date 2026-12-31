@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -7,12 +7,14 @@ from app.dependencies import get_current_user
 from app.models import User
 from app.schemas import TokenResponse, UserCreate, UserLogin, UserPublic
 from app.security import create_access_token, hash_password, verify_password
+from app.rate_limit import enforce_rate_limit
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
 
 @router.post("/register", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
-def register(payload: UserCreate, db: Session = Depends(get_db)) -> User:
+def register(payload: UserCreate, request: Request, db: Session = Depends(get_db)) -> User:
+    enforce_rate_limit(request, "register", "registration", 5, 3600)
     email = str(payload.email).strip().lower()
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(status_code=409, detail="این ایمیل قبلاً ثبت شده است.")
@@ -24,7 +26,9 @@ def register(payload: UserCreate, db: Session = Depends(get_db)) -> User:
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(payload: UserLogin, db: Session = Depends(get_db)) -> TokenResponse:
+def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)) -> TokenResponse:
+    email = str(payload.email).strip().lower()
+    enforce_rate_limit(request, "login", email, 10, 900)
     email = str(payload.email).strip().lower()
     user = db.scalar(select(User).where(User.email == email))
     if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
