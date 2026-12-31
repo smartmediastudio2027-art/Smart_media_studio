@@ -92,7 +92,7 @@ class GenerationOrchestrator:
                         reserved = True
                     result = await asyncio.wait_for(provider.submit(request), timeout=self.provider_timeout_seconds)
                     if result.provider_id != provider_id:
-                        raise ProviderRejectedError("Provider result identity does not match the selected provider.")
+                        raise ProviderOutcomeUnknownError("Provider result identity mismatch; reservation retained for manual reconciliation.")
                     if provider.descriptor.pricing_model != "free" and result.cost_microusd is None:
                         raise ProviderOutcomeUnknownError(
                             "Paid provider completed without reporting actual cost; reservation retained for reconciliation."
