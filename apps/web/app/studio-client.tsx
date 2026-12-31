@@ -175,7 +175,7 @@ export default function StudioClient() {
 
   return <main className="shell">
     <header className="topbar">
-      <div className="brand-mark" aria-hidden="true">S</div>
+      <div className="brand-mark" aria-hidden="true"><svg viewBox="0 0 48 48" role="img"><path d="M34.5 12.5c-3.1-2.8-6.8-4.2-11.2-4.2-7.7 0-13 4.2-13 10.2 0 5.4 4.2 8.1 12.2 9.8 5.4 1.2 7.1 2.1 7.1 4.1 0 2.1-2.2 3.4-5.8 3.4-4.3 0-8.2-1.7-11.5-4.9l-4.8 5.8c4.1 3.8 9.7 5.8 16 5.8 8.2 0 13.7-4 13.7-10.7 0-5.6-3.9-8.1-12-10-5.6-1.3-7.3-2-7.3-4 0-1.8 1.8-3 4.9-3 3.3 0 6.7 1.3 9.8 3.8z" fill="currentColor"/><path d="M34 7h7v7h-7z" fill="#fff" opacity=".7"/></svg></div>
       <div><p className="eyebrow">SMART MEDIA STUDIO</p><h1>{t.appName}</h1></div>
       <div className="locale-control"><label htmlFor="locale-select">{t.localeLabel}</label><select id="locale-select" value={locale} onChange={(event) => { const value = event.target.value; if (isLocale(value)) setLocale(value); }}>{Object.entries(LOCALES).map(([code, item]) => <option key={code} value={code}>{item.label}</option>)}</select></div>
       <span className="version">{t.version}</span>
@@ -250,10 +250,10 @@ export default function StudioClient() {
 
     <section className="section-heading"><div><p className="eyebrow">{t.modulesEyebrow}</p><h2>{t.modules}</h2></div><span className="muted">{t.fourModules}</span></section>
     <section className="module-grid" data-guide="module-grid">
-      <article className="module-card"><span className="module-index">۰۱</span><h3>{t.ideaScript}</h3><p>{t.ideaHelp}</p><span className="status">{t.roadmap}</span></article>
-      <article className="module-card"><span className="module-index">۰۲</span><h3>{t.characters}</h3><p>{t.charactersHelp}</p><span className="status">{t.roadmap}</span></article>
-      <article className="module-card"><span className="module-index">۰۳</span><h3>{t.imageVideo}</h3><p>{t.imageVideoHelp}</p><span className="status">{t.roadmap}</span></article>
-      <article className="module-card"><span className="module-index">۰۴</span><h3>{t.audioDubbing}</h3><p>{t.audioHelp}</p><span className="status">{t.roadmap}</span></article>
+      <article className="module-card"><div className="module-card-top"><span className="module-index">۰۱</span><span className="module-art" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M10 8h28v32H10z" /><path d="M16 17h16M16 24h16M16 31h10" /><path d="m31 35 7-7" /></svg></span></div><h3>{t.ideaScript}</h3><p>{t.ideaHelp}</p><span className="status">{t.roadmap}</span></article>
+      <article className="module-card"><div className="module-card-top"><span className="module-index">۰۲</span><span className="module-art" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="17" r="8"/><path d="M9 41c1-9 6-14 15-14s14 5 15 14" /><path d="M35 9h7v7" /></svg></span></div><h3>{t.characters}</h3><p>{t.charactersHelp}</p><span className="status">{t.roadmap}</span></article>
+      <article className="module-card"><div className="module-card-top"><span className="module-index">۰۳</span><span className="module-art" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="7" y="10" width="34" height="28" rx="5"/><path d="m20 17 12 7-12 7z" /><path d="M13 5h22" /></svg></span></div><h3>{t.imageVideo}</h3><p>{t.imageVideoHelp}</p><span className="status">{t.roadmap}</span></article>
+      <article className="module-card"><div className="module-card-top"><span className="module-index">۰۴</span><span className="module-art" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M7 25h5l4-12 7 23 6-19 4 8h8" /><path d="M8 7h32v34H8z" opacity=".28"/></svg></span></div><h3>{t.audioDubbing}</h3><p>{t.audioHelp}</p><span className="status">{t.roadmap}</span></article>
     </section>
     <footer><span>{t.securityFooter}</span><span>{t.noPaid}</span></footer>
   </main>;
