@@ -311,3 +311,18 @@ def test_worker_retry_release_is_lease_fenced_and_uses_backoff(client):
         assert refreshed.last_error == "temporary outage"
     finally:
         db.close()
+
+
+
+def test_generation_api_rejects_explicit_sexual_prompt_before_queueing(client):
+    token = register_and_login(client, "generation-safety@example.com")
+    headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": "safety-job-0001"}
+    project = client.post("/api/v1/projects", headers=headers, json={"name": "پروژه ایمنی"}).json()
+    response = client.post("/api/v1/generation-jobs", headers=headers, json={
+        "project_id": project["id"],
+        "modality": "video",
+        "prompt": "یک فیلم سکسی بساز",
+        "language": "fa",
+    })
+    assert response.status_code == 422
+    assert client.get("/api/v1/generation-jobs", headers=headers).json() == []
