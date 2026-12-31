@@ -14,6 +14,7 @@ from app.dependencies import get_current_user
 from app.models import MediaAsset, User
 from app.quality_control import probe_media
 from app.rate_limit import enforce_rate_limit
+from app.storage_quota import enforce_storage_quota
 from app.subtitle_render import build_srt, render_subtitles
 
 router = APIRouter(prefix="/media", tags=["media"])
@@ -111,6 +112,7 @@ async def upload_media(
         if size == 0:
             raise HTTPException(status_code=400, detail="فایل خالی است.")
 
+        enforce_storage_quota(db, user.id, size)
         asset = MediaAsset(
             owner_id=user.id,
             original_filename=original,
@@ -231,6 +233,7 @@ async def burn_subtitles(
         ):
             raise RuntimeError("Rendered video dimensions do not match the source.")
 
+        enforce_storage_quota(db, user.id, output_size)
         result = MediaAsset(
             owner_id=user.id,
             original_filename=f"{Path(asset.original_filename).stem[:220]}.subtitled.mp4",
