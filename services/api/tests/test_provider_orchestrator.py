@@ -202,3 +202,47 @@ def test_paid_provider_without_budget_gate_is_blocked_before_submit():
             GenerationRequest("project-1", "image", "test", "fa")
         ))
     assert provider.calls == 0
+
+
+def test_paid_primary_failure_releases_reservation_before_free_standby():
+    @dataclass
+    class PaidUnavailable:
+        descriptor: ProviderDescriptor
+        calls: int = 0
+
+        async def estimate_max_cost_microusd(self, request):
+            return 150_000
+
+        async def submit(self, request):
+            self.calls += 1
+            raise ProviderUnavailableError("primary temporarily unavailable")
+
+    registry = ProviderRegistry(allow_paid_providers=True)
+    primary = PaidUnavailable(ProviderDescriptor(
+        "paid-primary", "Paid primary", ("image",),
+        pricing_model="per_image", commercial_use_verified=True, enabled=True,
+    ))
+    standby = FakeProvider(ProviderDescriptor(
+        "free-standby", "Free standby", ("image",),
+        pricing_model="free", commercial_use_verified=True, enabled=True, tier="standby",
+    ))
+    registry.register(primary)
+    registry.register(standby)
+    events = []
+
+    async def reserve(provider_id, maximum):
+        events.append(("reserve", provider_id, maximum))
+
+    async def release(provider_id):
+        events.append(("release", provider_id))
+
+    result = asyncio.run(GenerationOrchestrator(registry).submit(
+        GenerationRequest("project-1", "image", "test", "fa"),
+        reserve_budget=reserve,
+        release_budget=release,
+    ))
+    assert result.provider_id == "free-standby"
+    assert events == [
+        ("reserve", "paid-primary", 150_000),
+        ("release", "paid-primary"),
+    ]
