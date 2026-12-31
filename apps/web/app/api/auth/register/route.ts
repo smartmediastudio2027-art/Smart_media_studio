@@ -1,6 +1,8 @@
+import { hasSameOrigin } from "@/lib/csrf";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
+  if (!hasSameOrigin(request)) return NextResponse.json({ detail: "مبدأ درخواست معتبر نیست." }, { status: 403 });
   const baseUrl = process.env.API_INTERNAL_URL;
   if (!baseUrl) return NextResponse.json({ detail: "اتصال به سرویس حساب کاربری تنظیم نشده است." }, { status: 503 });
   let payload: unknown;
