@@ -1,11 +1,11 @@
-"""Authenticated, idempotent generation request intake.
+"""Authenticated, idempotent and rate-limited generation request intake.
 
 Jobs remain queued until a real provider adapter and durable worker are connected.
 """
 import hashlib
 import json
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import GenerationJob, Project, User
+from app.rate_limit import enforce_rate_limit
 from app.schemas import GenerationJobCreate, GenerationJobPublic
 
 router = APIRouter(prefix="/generation-jobs", tags=["generation"])
@@ -26,10 +27,14 @@ def _fingerprint(payload: GenerationJobCreate) -> str:
 @router.post("", response_model=GenerationJobPublic, status_code=status.HTTP_202_ACCEPTED)
 def create_generation_job(
     payload: GenerationJobCreate,
+    request: Request,
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=128),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> GenerationJob:
+    # Fail closed if Redis cannot enforce the per-user submission limit.
+    enforce_rate_limit(request, "generation-submit", user.id, 10, 60)
+
     project = db.scalar(select(Project).where(Project.id == payload.project_id, Project.owner_id == user.id))
     if project is None:
         raise HTTPException(status_code=404, detail="پروژه پیدا نشد.")
