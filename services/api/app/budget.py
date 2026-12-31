@@ -59,6 +59,8 @@ def reserve_max_cost(
     ))
     if job is None:
         raise ValueError("Generation job does not belong to this user.")
+    if job.status != "running":
+        raise ValueError("Budget can only be reserved for a claimed, running generation job.")
     existing = db.scalar(select(BudgetReservation).where(
         BudgetReservation.generation_job_id == job_id
     ))
