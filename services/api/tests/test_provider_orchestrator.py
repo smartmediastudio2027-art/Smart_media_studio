@@ -3,10 +3,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from app.providers.base import (
-    GenerationRequest, GenerationResult, ProviderDescriptor,
-    ProviderUnavailableError,
-)
+from app.providers.base import GenerationRequest, GenerationResult, ProviderDescriptor, ProviderUnavailableError
 from app.providers.orchestrator import GenerationOrchestrator
 from app.providers.registry import ProviderRegistry
 
@@ -27,21 +24,13 @@ class FakeProvider:
 def test_registry_enforces_five_primary_and_seven_standby_slots():
     registry = ProviderRegistry()
     for index in range(5):
-        registry.register(FakeProvider(ProviderDescriptor(
-            f"p{index}", f"Primary {index}", ("video",), enabled=True, tier="primary"
-        )))
+        registry.register(FakeProvider(ProviderDescriptor(f"p{index}", f"Primary {index}", ("video",), enabled=True)))
     with pytest.raises(ValueError, match="capacity"):
-        registry.register(FakeProvider(ProviderDescriptor(
-            "p-over", "Overflow", ("video",), enabled=True, tier="primary"
-        )))
+        registry.register(FakeProvider(ProviderDescriptor("p-over", "Overflow", ("video",), enabled=True)))
     for index in range(7):
-        registry.register(FakeProvider(ProviderDescriptor(
-            f"s{index}", f"Standby {index}", ("video",), enabled=True, tier="standby"
-        )))
+        registry.register(FakeProvider(ProviderDescriptor(f"s{index}", f"Standby {index}", ("video",), enabled=True, tier="standby")))
     with pytest.raises(ValueError, match="capacity"):
-        registry.register(FakeProvider(ProviderDescriptor(
-            "s-over", "Overflow", ("video",), enabled=True, tier="standby"
-        )))
+        registry.register(FakeProvider(ProviderDescriptor("s-over", "Overflow", ("video",), enabled=True, tier="standby")))
     assert registry.counts() == {"primary": 5, "standby": 7}
 
 
@@ -57,6 +46,22 @@ def test_orchestrator_fails_over_from_unavailable_primary_to_standby():
     assert result.provider_id == "standby"
     assert primary.calls == 1
     assert standby.calls == 1
+
+
+def test_orchestrator_round_robins_healthy_primary_providers():
+    registry = ProviderRegistry()
+    first = FakeProvider(ProviderDescriptor("first", "First", ("image",), enabled=True))
+    second = FakeProvider(ProviderDescriptor("second", "Second", ("image",), enabled=True))
+    registry.register(first)
+    registry.register(second)
+    orchestrator = GenerationOrchestrator(registry)
+    request = GenerationRequest("project-1", "image", "test", "fa")
+
+    async def run_twice():
+        return [await orchestrator.submit(request), await orchestrator.submit(request)]
+
+    results = asyncio.run(run_twice())
+    assert [result.provider_id for result in results] == ["first", "second"]
 
 
 def test_orchestrator_rejects_nonpositive_concurrency():
