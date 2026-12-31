@@ -6,6 +6,10 @@ class Settings(BaseSettings):
     app_env: str = "development"
     api_prefix: str = "/api/v1"
     cors_origins: str = "http://localhost:3000"
+    database_url: str = "postgresql+psycopg://smart_media:replace-me@localhost:5432/smart_media_studio"
+    jwt_secret_key: str = ""
+    jwt_algorithm: str = "HS256"
+    access_token_minutes: int = 20
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
