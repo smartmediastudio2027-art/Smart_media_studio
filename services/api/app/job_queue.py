@@ -71,32 +71,45 @@ def recover_expired_jobs(
     max_attempts: int = 3,
     now: datetime | None = None,
 ) -> int:
-    """Requeue expired leases, or fail jobs that exhausted their attempt budget."""
+    """Atomically requeue expired leases or fail jobs that exhausted retries."""
     if max_attempts < 1:
         raise ValueError("max_attempts must be positive")
     current = now or utcnow()
-    expired = db.scalars(
-        select(GenerationJob).where(
-            GenerationJob.status == "running",
-            GenerationJob.lease_expires_at.is_not(None),
-            GenerationJob.lease_expires_at <= current,
+    expired = (
+        (GenerationJob.status == "running")
+        & GenerationJob.lease_expires_at.is_not(None)
+        & (GenerationJob.lease_expires_at <= current)
+    )
+    common = {
+        "claimed_by": None,
+        "claimed_at": None,
+        "lease_expires_at": None,
+        "updated_at": current,
+    }
+    failed = db.execute(
+        update(GenerationJob)
+        .where(expired, GenerationJob.attempts >= max_attempts)
+        .values(
+            **common,
+            status="failed",
+            finished_at=current,
+            last_error="Worker lease expired; maximum attempts reached.",
         )
-    ).all()
-    for job in expired:
-        job.claimed_by = None
-        job.claimed_at = None
-        job.lease_expires_at = None
-        job.updated_at = current
-        if job.attempts >= max_attempts:
-            job.status = "failed"
-            job.finished_at = current
-            job.last_error = "Worker lease expired; maximum attempts reached."
-        else:
-            job.status = "queued"
-            job.next_attempt_at = current
-            job.last_error = "Worker lease expired; returned to queue."
+        .execution_options(synchronize_session=False)
+    )
+    requeued = db.execute(
+        update(GenerationJob)
+        .where(expired, GenerationJob.attempts < max_attempts)
+        .values(
+            **common,
+            status="queued",
+            next_attempt_at=current,
+            last_error="Worker lease expired; returned to queue.",
+        )
+        .execution_options(synchronize_session=False)
+    )
     db.commit()
-    return len(expired)
+    return (failed.rowcount or 0) + (requeued.rowcount or 0)
 
 
 def renew_lease(
