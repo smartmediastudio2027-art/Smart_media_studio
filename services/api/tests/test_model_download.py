@@ -47,7 +47,7 @@ def test_download_model_rejects_corrupt_payload_and_removes_partial_file(monkeyp
     monkeypatch.setattr(model_download, "urlopen", lambda *args, **kwargs: FakeResponse(b"corrupt!"))
     destination = tmp_path / "model.bin"
 
-    with pytest.raises(ValueError, match="checksum"):
+    with pytest.raises(ValueError, match="verification"):
         model_download.download_model(destination)
 
     assert not destination.exists()
