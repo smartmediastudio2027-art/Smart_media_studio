@@ -234,3 +234,48 @@ def test_provider_registry_requires_unique_enabled_provider():
     assert registry.get("test") is enabled
     with pytest.raises(ValueError):
         registry.register(enabled)
+
+
+def test_video_preview_is_inline_and_owner_scoped(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    token = register_and_login(client, "video-owner@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    payload = b"\x00\x00\x00\x18ftypisom" + (b"video-data" * 8)
+    uploaded = client.post(
+        "/api/v1/media",
+        headers=headers,
+        files={"file": ("sample.mp4", payload, "video/mp4")},
+    )
+    assert uploaded.status_code == 201
+    asset_id = uploaded.json()["id"]
+
+    preview = client.get(f"/api/v1/media/{asset_id}/preview", headers=headers)
+    assert preview.status_code == 200
+    assert preview.content == payload
+    assert preview.headers["content-type"].startswith("video/mp4")
+    assert preview.headers["content-disposition"].startswith("inline")
+    assert preview.headers["cache-control"] == "private, no-store"
+
+    other_token = register_and_login(client, "video-other@example.com")
+    forbidden = client.get(
+        f"/api/v1/media/{asset_id}/preview",
+        headers={"Authorization": f"Bearer {other_token}"},
+    )
+    assert forbidden.status_code == 404
+
+
+def test_video_preview_rejects_non_video_assets(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    token = register_and_login(client, "image-preview@example.com")
+    uploaded = client.post(
+        "/api/v1/media",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("sample.png", b"\x89PNG\r\n\x1a\nimage-data", "image/png")},
+    )
+    assert uploaded.status_code == 201
+
+    response = client.get(
+        f"/api/v1/media/{uploaded.json()['id']}/preview",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 415
