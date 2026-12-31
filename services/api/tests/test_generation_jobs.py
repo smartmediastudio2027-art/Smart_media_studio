@@ -1,6 +1,8 @@
 import pytest
 from fastapi import HTTPException
 from app import content_safety
+from app.routers import generation as generation_routes
+from test_health import register_and_login
 
 
 @pytest.fixture(autouse=True)
@@ -9,8 +11,6 @@ def enable_test_media_moderator(monkeypatch):
     # the production default remains fail-closed when no moderator is present.
     monkeypatch.setattr(content_safety, "NON_TEXT_MODERATION_READY", True)
 
-from app.routers import generation as generation_routes
-from test_health import register_and_login
 
 
 def test_generation_job_intake_is_idempotent_and_private(client):
