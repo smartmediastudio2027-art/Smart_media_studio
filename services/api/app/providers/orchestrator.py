@@ -98,6 +98,10 @@ class GenerationOrchestrator:
                         raise ProviderOutcomeUnknownError(
                             "Paid provider exceeded its reserved maximum; reservation retained for manual reconciliation."
                         )
+                    if provider.descriptor.pricing_model == "free" and result.cost_microusd not in (None, 0):
+                        raise ProviderOutcomeUnknownError(
+                            "Provider marked free reported a positive charge; manual reconciliation required."
+                        )
                     if result.status == "failed":
                         raise ProviderUnavailableError("Provider reported a failed generation.")
                     self._record_success(provider_id)
