@@ -560,3 +560,21 @@ footer{margin-top:38px;padding-top:20px}
 .generation-failure-categories li{display:flex;justify-content:space-between;gap:10px;padding:7px 9px;border-radius:8px;background:rgba(125,169,244,.045);font-size:11px;color:var(--muted)}
 .generation-failure-categories b{color:var(--text);font-variant-numeric:tabular-nums}
 @media(max-width:560px){.generation-failure-categories{grid-template-columns:1fr}}
+
+
+.provider-metrics-panel{margin:1.5rem 0;padding:clamp(1rem,3vw,1.5rem);border:1px solid var(--line);border-radius:1.25rem;background:linear-gradient(145deg,rgba(30,41,59,.7),rgba(15,23,42,.55))}
+.provider-metrics-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:1rem}
+.provider-metrics-head h2{margin:0 0 .45rem;font-size:1.2rem}
+.provider-metrics-head .muted{line-height:1.7}
+.provider-metrics-list{display:grid;gap:12px}
+.provider-metric-card{padding:1rem;border:1px solid var(--line);border-radius:14px;background:rgba(8,15,28,.34)}
+.provider-metric-card h3{margin:0 0 .8rem;font-size:1rem;overflow-wrap:anywhere}
+.provider-metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.provider-metric-grid>div{display:grid;gap:7px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:10px;background:rgba(125,169,244,.06)}
+.provider-metric-grid span{color:var(--muted);font-size:11px;line-height:1.6}
+.provider-metric-grid strong{font-size:clamp(15px,2.4vw,20px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.provider-metrics-message{margin:12px 0 0;padding:15px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);font-size:13px;line-height:1.8}
+.provider-metrics-notice,.provider-metrics-inline-error{margin:12px 0 0;color:var(--muted);font-size:11px;line-height:1.9}
+.provider-metrics-inline-error{color:#f0cb8c}
+@media(max-width:760px){.provider-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.provider-metrics-head{align-items:flex-start;flex-direction:column}.provider-metric-grid{gap:7px}}
