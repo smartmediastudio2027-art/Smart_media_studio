@@ -45,6 +45,47 @@ def test_generation_job_intake_is_idempotent_and_private(client):
     assert client.get("/api/v1/generation-jobs", headers=other_headers).json() == []
 
 
+
+def test_generation_job_summary_is_owner_scoped_and_counts_statuses(client):
+    owner_token = register_and_login(client, "generation-summary-owner@example.com")
+    other_token = register_and_login(client, "generation-summary-other@example.com")
+    headers = {"Authorization": f"Bearer {owner_token}", "Idempotency-Key": "summary-job-0001"}
+    project = client.post("/api/v1/projects", headers=headers, json={"name": "گزارش صف"}).json()
+    first = client.post("/api/v1/generation-jobs", headers=headers, json={
+        "project_id": project["id"], "modality": "text", "prompt": "درخواست اول", "language": "fa",
+    })
+    second_headers = {**headers, "Idempotency-Key": "summary-job-0002"}
+    second = client.post("/api/v1/generation-jobs", headers=second_headers, json={
+        "project_id": project["id"], "modality": "text", "prompt": "درخواست دوم", "language": "fa",
+    })
+    assert first.status_code == 202 and second.status_code == 202
+
+    from app.job_queue import finish_job
+    from conftest import TestingSession
+    db = TestingSession()
+    try:
+        job = db.get(generation_routes.GenerationJob, second.json()["id"])
+        assert job is not None
+        # Test the durable status aggregation without involving provider execution.
+        job.status = "failed"
+        db.commit()
+    finally:
+        db.close()
+
+    summary = client.get("/api/v1/generation-jobs/summary", headers={"Authorization": f"Bearer {owner_token}"})
+    assert summary.status_code == 200
+    assert summary.json() == {
+        "total": 2,
+        "by_status": {"queued": 1, "running": 0, "succeeded": 0, "failed": 1},
+    }
+    other = client.get("/api/v1/generation-jobs/summary", headers={"Authorization": f"Bearer {other_token}"})
+    assert other.status_code == 200
+    assert other.json() == {
+        "total": 0,
+        "by_status": {"queued": 0, "running": 0, "succeeded": 0, "failed": 0},
+    }
+
+
 def test_generation_job_requires_owned_project(client):
     token = register_and_login(client, "generation-no-project@example.com")
     headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": "gen-request-0002"}
