@@ -22,7 +22,7 @@ class SafetyDecision:
 _EXPLICIT_PATTERNS = (
     r"\b(?:porn(?:ography)?|xxx|hentai|sex\s*tape|explicit\s*sex)\b",
     r"\b(?:blowjob|handjob|deep\s*throat|cumshot|orgy|gangbang)\b",
-    r"\b(?:ن فیلم|پورنوگرافی|پورن|سکس\s*صریح|رابطه\s*جنسی\s*صریح)\b",
+    r"\b(?:فیلم\s*پورنوگرافی|پورنوگرافی|پورن|سکس\s*صریح|رابطه\s*جنسی\s*صریح)\b",
     r"\b(?:ارضا\s*شدن|آمیزش\s*صریح|فیلم\s*سکسی|ویدئوی\s*سکسی|ویدیو\s*سکسی)\b",
 )
 _MINOR_PATTERNS = (
