@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { DEFAULT_LOCALE, getLocaleDirection, isLocale, LOCALES, type Locale } from "../lib/i18n/locales";
 import { getMessages } from "../lib/i18n/messages";
 import { useLocale } from "../lib/i18n/use-locale";
+import GuidePanel from "./guide-panel";
 
 type User = { id: string; email: string; created_at: string };
 type Project = { id: string; name: string; description: string; content_language: Locale; voice_language: Locale; subtitle_language: Locale; created_at: string; updated_at: string };
@@ -180,7 +181,7 @@ export default function StudioClient() {
       <span className="version">{t.version}</span>
     </header>
 
-    
+    <GuidePanel locale={locale} />
 
     {!user ? <section className="auth-panel">
       <p className="eyebrow">{t.secureWorkspace}</p>
