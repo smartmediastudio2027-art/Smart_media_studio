@@ -19,6 +19,7 @@ from app.budget import release_reservation, reserve_max_cost
 from app.job_queue import claim_next_job, finish_job, recover_expired_jobs, renew_lease, retry_job
 from app.models import GenerationJob, MediaAsset
 from app.storage_quota import enforce_storage_quota
+from app.storage_maintenance import cleanup_media_storage
 from app.providers.base import (
     GenerationRequest,
     ProviderOutcomeUnknownError,
@@ -34,6 +35,9 @@ WORKER_ID = os.getenv("WORKER_ID", f"{socket.gethostname()}-{uuid.uuid4().hex[:1
 POLL_SECONDS = max(1, int(os.getenv("WORKER_POLL_SECONDS", "5")))
 LEASE_SECONDS = max(30, int(os.getenv("WORKER_LEASE_SECONDS", "120")))
 MAX_ATTEMPTS = max(1, int(os.getenv("WORKER_MAX_ATTEMPTS", "3")))
+MEDIA_CLEANUP_INTERVAL_SECONDS = max(3600, int(os.getenv("MEDIA_CLEANUP_INTERVAL_SECONDS", "86400")))
+MEDIA_CLEANUP_GRACE_SECONDS = max(3600, int(os.getenv("MEDIA_CLEANUP_GRACE_SECONDS", "86400")))
+
 def _worker_slot_count(*, ollama_enabled: bool, configured: str | None = None) -> int:
     """Keep local small-model inference serialized; cap general workers at five."""
     if ollama_enabled:
@@ -246,6 +250,29 @@ async def process_one_job() -> bool:
     return True
 
 
+
+def _run_media_cleanup() -> dict[str, int]:
+    with SessionLocal() as db:
+        return cleanup_media_storage(
+            db,
+            Path(settings.media_storage_path),
+            grace_period_seconds=MEDIA_CLEANUP_GRACE_SECONDS,
+        )
+
+
+async def _media_cleanup_loop() -> None:
+    """Run conservative cleanup once at startup and then daily."""
+    while True:
+        try:
+            result = await asyncio.to_thread(_run_media_cleanup)
+            logger.info("Media cleanup completed: %s", result)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Media cleanup failed; worker processing will continue")
+        await asyncio.sleep(MEDIA_CLEANUP_INTERVAL_SECONDS)
+
+
 async def _worker_loop(slot: int) -> None:
     logger.info("Worker slot %s started", slot)
     while True:
@@ -267,7 +294,10 @@ async def main() -> None:
         WORKER_CONCURRENCY,
         provider_registry.counts(),
     )
-    await asyncio.gather(*(_worker_loop(slot) for slot in range(1, WORKER_CONCURRENCY + 1)))
+    await asyncio.gather(
+        *(_worker_loop(slot) for slot in range(1, WORKER_CONCURRENCY + 1)),
+        _media_cleanup_loop(),
+    )
 
 
 if __name__ == "__main__":
