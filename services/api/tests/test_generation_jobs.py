@@ -339,15 +339,16 @@ def test_generation_api_rejects_explicit_sexual_prompt_before_queueing(client):
 
 
 
-def test_generation_api_blocks_non_text_when_moderation_is_unavailable(client, monkeypatch):
+@pytest.mark.parametrize("modality", ["image", "video", "audio"])
+def test_generation_api_blocks_every_non_text_modality_when_moderation_is_unavailable(client, monkeypatch, modality):
     monkeypatch.setattr(content_safety, "NON_TEXT_MODERATION_READY", False)
-    token = register_and_login(client, "generation-media-moderation@example.com")
-    headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": "media-safe-0001"}
+    token = register_and_login(client, f"generation-media-{modality}@example.com")
+    headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": f"media-safe-{modality}-0001"}
     project = client.post("/api/v1/projects", headers=headers, json={"name": "کنترل رسانه"}).json()
     response = client.post("/api/v1/generation-jobs", headers=headers, json={
         "project_id": project["id"],
-        "modality": "video",
-        "prompt": "یک ویدئوی آموزشی درباره معماری",
+        "modality": modality,
+        "prompt": "یک محتوای آموزشی درباره معماری",
         "language": "fa",
     })
     assert response.status_code == 503
