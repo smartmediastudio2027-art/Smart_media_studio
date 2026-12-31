@@ -218,3 +218,74 @@ def test_worker_slot_count_serializes_local_ollama_and_caps_general_workers(monk
     assert worker._worker_slot_count(ollama_enabled=False, configured="5") == 5
     assert worker._worker_slot_count(ollama_enabled=False, configured="99") == 5
     assert worker._worker_slot_count(ollama_enabled=False, configured="0") == 1
+
+
+def test_media_cleanup_removes_only_old_unreferenced_uuid_files(client, tmp_path):
+    import os
+    import time
+    from app.models import MediaAsset, User
+    from app.storage_maintenance import cleanup_media_storage
+    from conftest import TestingSession
+
+    token = register_and_login(client, "media-cleanup@example.com")
+    db = TestingSession()
+    try:
+        owner = db.query(User).filter_by(email="media-cleanup@example.com").one()
+        retained = tmp_path / ("a" * 32 + ".bin")
+        orphan = tmp_path / ("b" * 32 + ".bin")
+        recent_orphan = tmp_path / ("c" * 32 + ".txt")
+        stale_temp = tmp_path / ("." + "d" * 32 + ".mp4.part")
+        unknown = tmp_path / "manual-notes.txt"
+        for path in (retained, orphan, recent_orphan, stale_temp, unknown):
+            path.write_bytes(b"payload")
+        db.add(MediaAsset(
+            owner_id=owner.id,
+            original_filename="retained.bin",
+            stored_filename=retained.name,
+            mime_type="application/octet-stream",
+            size_bytes=7,
+        ))
+        db.commit()
+        old = time.time() - 90000
+        os.utime(orphan, (old, old))
+        os.utime(stale_temp, (old, old))
+
+        result = cleanup_media_storage(db, tmp_path, grace_period_seconds=86400)
+
+        assert result == {
+            "orphan_files": 1,
+            "temporary_files": 1,
+            "bytes_reclaimed": 14,
+        }
+        assert retained.exists()
+        assert recent_orphan.exists()
+        assert unknown.exists()
+        assert not orphan.exists()
+        assert not stale_temp.exists()
+    finally:
+        db.close()
+
+
+def test_media_cleanup_dry_run_and_minimum_grace_period(client, tmp_path):
+    import os
+    import time
+    import pytest
+    from app.storage_maintenance import cleanup_media_storage
+    from conftest import TestingSession
+
+    token = register_and_login(client, "media-cleanup-dry@example.com")
+    path = tmp_path / ("e" * 32 + ".mp4")
+    path.write_bytes(b"dry-run")
+    old = time.time() - 90000
+    os.utime(path, (old, old))
+    db = TestingSession()
+    try:
+        result = cleanup_media_storage(
+            db, tmp_path, grace_period_seconds=86400, dry_run=True
+        )
+        assert result["orphan_files"] == 1
+        assert path.exists()
+        with pytest.raises(ValueError):
+            cleanup_media_storage(db, tmp_path, grace_period_seconds=60)
+    finally:
+        db.close()
