@@ -191,3 +191,39 @@ def test_worker_cannot_finish_after_lease_expiry(client):
         assert db.get(GenerationJob, job_id).status == "running"
     finally:
         db.close()
+
+
+def test_expired_job_backoff_increases_on_second_retry(client):
+    from datetime import datetime, timedelta, timezone
+    from app.job_queue import claim_next_job, recover_expired_jobs
+    from app.models import GenerationJob
+    from conftest import TestingSession
+
+    token = register_and_login(client, "generation-backoff@example.com")
+    headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": "worker-backoff-0001"}
+    project = client.post("/api/v1/projects", headers=headers, json={"name": "آزمون تأخیر افزایشی"}).json()
+    response = client.post("/api/v1/generation-jobs", headers=headers, json={
+        "project_id": project["id"], "modality": "text", "prompt": "آزمون backoff", "language": "fa",
+    })
+    job_id = response.json()["id"]
+    start = datetime.now(timezone.utc)
+    db = TestingSession()
+    try:
+        first = claim_next_job(db, "worker-backoff-1", lease_seconds=5, now=start)
+        assert first is not None and first.id == job_id
+        first_recovery = start + timedelta(seconds=6)
+        assert recover_expired_jobs(db, now=first_recovery) == 1
+        first_retry = first_recovery + timedelta(seconds=5)
+        second = claim_next_job(db, "worker-backoff-2", lease_seconds=5, now=first_retry)
+        assert second is not None and second.attempts == 2
+
+        second_recovery = first_retry + timedelta(seconds=6)
+        assert recover_expired_jobs(db, now=second_recovery) == 1
+        refreshed = db.get(GenerationJob, job_id)
+        expected_retry = second_recovery + timedelta(seconds=15)
+        assert refreshed.next_attempt_at.replace(tzinfo=timezone.utc) == expected_retry
+        assert claim_next_job(db, "worker-backoff-early", now=expected_retry - timedelta(seconds=1)) is None
+        third = claim_next_job(db, "worker-backoff-3", now=expected_retry)
+        assert third is not None and third.attempts == 3
+    finally:
+        db.close()
