@@ -1,52 +1,62 @@
 # Persian ASR (optional local deployment)
 
-The API includes an opt-in transcription endpoint backed by `whisper.cpp`.
-It is disabled by default and does not download model weights or call a paid
-hosted inference service.
+The API image builds a pinned `whisper.cpp` CLI binary. The transcription
+endpoint is opt-in and disabled by default. It does not download model weights
+or call a paid hosted inference service.
 
 ## Runtime configuration
 
-Set these environment variables only after installing the `whisper-cli`
-binary and placing a compatible Persian GGML model on the server:
+The Docker Compose setup mounts the host `./models` directory read-only at
+`/models`. Place a compatible Persian GGML model there, then set:
 
 - `ASR_ENABLED=true`
 - `ASR_BINARY_PATH=/usr/local/bin/whisper-cli`
-- `ASR_MODEL_PATH=/models/persian-model.ggml`
+- `ASR_MODEL_PATH=/models/ggml-base-persian-q8_0.bin`
 - `ASR_TIMEOUT_SECONDS=600`
 - `ASR_MAX_DURATION_SECONDS=600`
 
-The server also requires `ffmpeg` and `ffprobe` (already installed in the
-API image). Keep the model file outside the source repository and outside
-user-upload directories. Do not enable this endpoint until the model's
-license, checksum, memory needs and Persian test quality have been checked.
+The API image includes `ffmpeg`, `ffprobe` and the pinned `whisper-cli`
+binary. Keep model weights outside the source repository and outside
+user-upload directories. The API checks that both executable and model file
+exist before processing.
 
-## Model evaluation notes
+## First low-resource model candidate
 
-A lightweight initial candidate compatible with whisper.cpp is
-\`armantee/whisper-base-persian-ggml\` (Apache-2.0), a quantized 81.8 MB
-Persian Whisper Base checkpoint. Its model card supplies a SHA-256 checksum;
-verify it after downloading. This is a practical smoke-test candidate, not a
-quality winner claim. See the [model card](https://huggingface.co/armantee/whisper-base-persian-ggml).
+`armantee/whisper-base-persian-ggml` is an 81.8 MB quantized Persian Whisper
+Base checkpoint for whisper.cpp, licensed Apache-2.0. Its model card lists:
 
-For a higher-quality later benchmark, compare
-`givia/whisper-large-v3-turbo-persian` (CC-BY-4.0; attribution required).
-Its model card reports a mean WER of 12.6 across its short evaluation sets,
-with explicit caveats about training-domain overlap and domain-specific
-performance. The Taraneh family provides MIT-licensed Persian Whisper
-checkpoints; WMedium/Large report stronger benchmark results but require
-substantially more storage and compute. These are candidate evaluations,
-not a guarantee of accuracy on this product's narration.
+- File: `ggml-base-persian-q8_0.bin`
+- SHA-256: `a8bcb0746be5c9741ba8d1c87c89cccb6fa1452e7878275071f5165a7c43f4a7`
 
-Before production, benchmark at least 30 consented Persian clips covering
-formal narration, conversational speech, legal vocabulary, names, silence,
-music and varied microphones. Measure normalized WER/CER, hallucination on
-silence, timing drift, CPU/RAM and real-time factor. Human review remains
-required for legal content and subtitles.
+Verify the checksum and preserve the Apache-2.0/source notices after obtaining
+the model. This is a low-resource smoke-test candidate, not a quality winner
+claim. See the [model card](https://huggingface.co/armantee/whisper-base-persian-ggml).
+
+## Higher-quality candidates for benchmarking
+
+Compare `areffarhadi/Taraneh-WMedium` (MIT) and
+`areffarhadi/Taraneh-WLarge` (MIT) for stronger Persian recognition and
+word-level alignment. These checkpoints are documented for Transformers and
+CTranslate2; they are not drop-in GGML files for the current whisper.cpp
+adapter. They need a separate adapter and substantially more storage/compute.
+
+A Persian large-v3-turbo GGML candidate is
+`pejmans21/whisper-large-v3-turbo-persian-ggml` (CC-BY-4.0), but its model
+card reports WER/CER on a limited set of mostly read speech. Treat published
+numbers as model-card results, not a guarantee for our narration.
+
+## Validation before production
+
+Benchmark at least 30 consented Persian clips covering formal narration,
+conversational speech, legal vocabulary, names, silence, music and varied
+microphones. Measure normalized WER/CER, hallucination on silence, timing
+drift, CPU/RAM and real-time factor. Human review remains required for legal
+content and subtitles.
 
 ## API
 
 `POST /api/v1/quality/speech/assets/{asset_id}/transcribe`
 
-Requires authentication and an audio asset owned by the caller. Returns
-a transcript, segment timestamps and the existing Persian speech-quality
+Requires authentication and an audio asset owned by the caller. Returns a
+transcript, segment timestamps and the existing Persian speech-quality
 preflight report. ASR output is explicitly marked unverified.
