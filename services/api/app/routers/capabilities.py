@@ -2,7 +2,7 @@ from dataclasses import asdict
 
 from fastapi import APIRouter
 
-from app.providers.registry import provider_registry
+from app.providers.registry import MAX_PRIMARY_PROVIDERS, MAX_STANDBY_PROVIDERS, provider_registry
 
 router = APIRouter(prefix="/capabilities", tags=["capabilities"])
 
@@ -42,5 +42,16 @@ def get_provider_capabilities() -> dict:
     return {
         "providers": descriptors,
         "registered_count": len(descriptors),
-        "notice": "No AI provider is currently connected or enabled. Provider integrations require security, language, pricing and commercial-rights review before activation.",
+        "capacity": {
+            "primary_target": MAX_PRIMARY_PROVIDERS,
+            "standby_target": MAX_STANDBY_PROVIDERS,
+            "registered": provider_registry.counts(),
+            "max_concurrent_generation_jobs": 5,
+        },
+        "failover": {
+            "enabled_in_orchestrator": True,
+            "policy": "primary providers first; transient failures move to standby; rejected or unsafe requests are not retried",
+            "circuit_breaker": {"failure_threshold": 2, "cooldown_seconds": 60},
+        },
+        "notice": "Provider slots and failover orchestration are implemented, but no real provider adapter is connected or enabled yet.",
     }
