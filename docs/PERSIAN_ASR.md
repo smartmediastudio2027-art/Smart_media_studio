@@ -28,9 +28,22 @@ Base checkpoint for whisper.cpp, licensed Apache-2.0. Its model card lists:
 - File: `ggml-base-persian-q8_0.bin`
 - SHA-256: `a8bcb0746be5c9741ba8d1c87c89cccb6fa1452e7878275071f5165a7c43f4a7`
 
-Verify the checksum and preserve the Apache-2.0/source notices after obtaining
-the model. This is a low-resource smoke-test candidate, not a quality winner
-claim. See the [model card](https://huggingface.co/armantee/whisper-base-persian-ggml).
+The repository includes an explicit downloader that stores the file under
+`./models` only after checking the exact byte count and SHA-256. From the
+repository root, run:
+
+```bash
+python scripts/download_persian_asr_model.py
+```
+
+The command is opt-in: it is not part of Docker build or application startup.
+It downloads about 82 MB from Hugging Face, uses no paid inference service,
+does not overwrite an existing unverified file, and removes partial downloads
+when verification fails. After downloading, enable ASR only in a deployment
+that has enough CPU/RAM and has completed the consented Persian benchmark.
+
+This is a low-resource smoke-test candidate, not a quality winner claim. See
+the [model card](https://huggingface.co/armantee/whisper-base-persian-ggml).
 
 ## Higher-quality candidates for benchmarking
 
