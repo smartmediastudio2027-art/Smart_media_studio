@@ -24,20 +24,20 @@ class FakeProvider:
 def test_registry_enforces_five_primary_and_seven_standby_slots():
     registry = ProviderRegistry()
     for index in range(5):
-        registry.register(FakeProvider(ProviderDescriptor(f"p{index}", f"Primary {index}", ("video",), enabled=True)))
+        registry.register(FakeProvider(ProviderDescriptor(f"p{index}", f"Primary {index}", ("video",), pricing_model="free", commercial_use_verified=True, enabled=True)))
     with pytest.raises(ValueError, match="capacity"):
-        registry.register(FakeProvider(ProviderDescriptor("p-over", "Overflow", ("video",), enabled=True)))
+        registry.register(FakeProvider(ProviderDescriptor("p-over", "Overflow", ("video",), pricing_model="free", commercial_use_verified=True, enabled=True)))
     for index in range(7):
-        registry.register(FakeProvider(ProviderDescriptor(f"s{index}", f"Standby {index}", ("video",), enabled=True, tier="standby")))
+        registry.register(FakeProvider(ProviderDescriptor(f"s{index}", f"Standby {index}", ("video",), pricing_model="free", commercial_use_verified=True, enabled=True, tier="standby")))
     with pytest.raises(ValueError, match="capacity"):
-        registry.register(FakeProvider(ProviderDescriptor("s-over", "Overflow", ("video",), enabled=True, tier="standby")))
+        registry.register(FakeProvider(ProviderDescriptor("s-over", "Overflow", ("video",), pricing_model="free", commercial_use_verified=True, enabled=True, tier="standby")))
     assert registry.counts() == {"primary": 5, "standby": 7}
 
 
 def test_orchestrator_fails_over_from_unavailable_primary_to_standby():
     registry = ProviderRegistry()
-    primary = FakeProvider(ProviderDescriptor("primary", "Primary", ("video",), enabled=True), should_fail=True)
-    standby = FakeProvider(ProviderDescriptor("standby", "Standby", ("video",), enabled=True, tier="standby"))
+    primary = FakeProvider(ProviderDescriptor("primary", "Primary", ("video",), pricing_model="free", commercial_use_verified=True, enabled=True), should_fail=True)
+    standby = FakeProvider(ProviderDescriptor("standby", "Standby", ("video",), pricing_model="free", commercial_use_verified=True, enabled=True, tier="standby"))
     registry.register(primary)
     registry.register(standby)
     orchestrator = GenerationOrchestrator(registry)
@@ -50,8 +50,8 @@ def test_orchestrator_fails_over_from_unavailable_primary_to_standby():
 
 def test_orchestrator_round_robins_healthy_primary_providers():
     registry = ProviderRegistry()
-    first = FakeProvider(ProviderDescriptor("first", "First", ("image",), enabled=True))
-    second = FakeProvider(ProviderDescriptor("second", "Second", ("image",), enabled=True))
+    first = FakeProvider(ProviderDescriptor("first", "First", ("image",), pricing_model="free", commercial_use_verified=True, enabled=True))
+    second = FakeProvider(ProviderDescriptor("second", "Second", ("image",), pricing_model="free", commercial_use_verified=True, enabled=True))
     registry.register(first)
     registry.register(second)
     orchestrator = GenerationOrchestrator(registry)
@@ -82,8 +82,8 @@ def test_orchestrator_does_not_fail_over_when_submission_timeout_is_ambiguous():
             return GenerationResult(self.descriptor.provider_id, "slow-job", "succeeded")
 
     registry = ProviderRegistry()
-    primary = SlowProvider(ProviderDescriptor("slow-primary", "Slow primary", ("video",), enabled=True))
-    standby = FakeProvider(ProviderDescriptor("fast-standby", "Fast standby", ("video",), enabled=True, tier="standby"))
+    primary = SlowProvider(ProviderDescriptor("slow-primary", "Slow primary", ("video",), pricing_model="free", commercial_use_verified=True, enabled=True))
+    standby = FakeProvider(ProviderDescriptor("fast-standby", "Fast standby", ("video",), pricing_model="free", commercial_use_verified=True, enabled=True, tier="standby"))
     registry.register(primary)
     registry.register(standby)
     orchestrator = GenerationOrchestrator(registry, provider_timeout_seconds=0.005)
