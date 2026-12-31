@@ -119,15 +119,11 @@ export default function SpeechTranscriptionPanel({ locale, media }: { locale: Lo
           const millis = totalMs % 1000;
           return [hours, minutes, secs].map((part) => String(part).padStart(2, "0")).join(":") + "," + String(millis).padStart(3, "0");
         };
-        return (index + 1) + "
-" + stamp(segment.start_seconds) + " --> " + stamp(segment.end_seconds) + "
-" + segment.text.trim().replace(/\r?
-/g, " ") + "
-";
+        const subtitleText = segment.text.trim().replace(/\r?\n/g, " ");
+        return (index + 1) + "\n" + stamp(segment.start_seconds) + " --> " + stamp(segment.end_seconds) + "\n" + subtitleText + "\n";
       });
     if (!cues.length) return;
-    const blob = new Blob(["\uFEFF", cues.join("
-")], { type: "application/x-subrip;charset=utf-8" });
+    const blob = new Blob(["\uFEFF", cues.join("\n")], { type: "application/x-subrip;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
