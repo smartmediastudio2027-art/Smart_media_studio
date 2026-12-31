@@ -29,6 +29,7 @@ WORKER_ID = os.getenv("WORKER_ID", f"{socket.gethostname()}-{uuid.uuid4().hex[:1
 POLL_SECONDS = max(1, int(os.getenv("WORKER_POLL_SECONDS", "5")))
 LEASE_SECONDS = max(30, int(os.getenv("WORKER_LEASE_SECONDS", "120")))
 MAX_ATTEMPTS = max(1, int(os.getenv("WORKER_MAX_ATTEMPTS", "3")))
+WORKER_CONCURRENCY = min(5, max(1, int(os.getenv("WORKER_CONCURRENCY", "5"))))
 orchestrator = GenerationOrchestrator(provider_registry)
 
 
@@ -151,8 +152,8 @@ async def process_one_job() -> bool:
     return True
 
 
-async def main() -> None:
-    logger.info("Worker %s started; registered providers: %s", WORKER_ID, provider_registry.counts())
+async def _worker_loop(slot: int) -> None:
+    logger.info("Worker slot %s started", slot)
     while True:
         try:
             processed = await process_one_job()
@@ -161,8 +162,18 @@ async def main() -> None:
         except asyncio.CancelledError:
             raise
         except Exception:
-            logger.exception("Worker polling cycle failed")
+            logger.exception("Worker slot %s polling cycle failed", slot)
             await asyncio.sleep(POLL_SECONDS)
+
+
+async def main() -> None:
+    logger.info(
+        "Worker %s started with %s concurrent slots; registered providers: %s",
+        WORKER_ID,
+        WORKER_CONCURRENCY,
+        provider_registry.counts(),
+    )
+    await asyncio.gather(*(_worker_loop(slot) for slot in range(1, WORKER_CONCURRENCY + 1)))
 
 
 if __name__ == "__main__":
