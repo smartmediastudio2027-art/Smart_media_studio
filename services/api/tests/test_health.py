@@ -98,12 +98,12 @@ def test_media_upload_download_and_owner_isolation(client, monkeypatch, tmp_path
     uploaded = client.post(
         "/api/v1/media",
         headers=headers,
-        files={"file": ("sample.png", b"\\x89PNG\\r\\n\\x1a\\nfake-image-data", "image/png")},
+        files={"file": ("sample.png", b"\x89PNG\r\n\x1a\nfake-image-data", "image/png")},
     )
     assert uploaded.status_code == 201
     asset = uploaded.json()
     assert asset["filename"] == "sample.png"
-    assert asset["size_bytes"] == len(b"\\x89PNG\\r\\n\\x1a\\nfake-image-data")
+    assert asset["size_bytes"] == len(b"\x89PNG\r\n\x1a\nfake-image-data")
 
     listed = client.get("/api/v1/media", headers=headers)
     assert listed.status_code == 200
@@ -111,7 +111,7 @@ def test_media_upload_download_and_owner_isolation(client, monkeypatch, tmp_path
 
     downloaded = client.get(f"/api/v1/media/{asset['id']}/download", headers=headers)
     assert downloaded.status_code == 200
-    assert downloaded.content == b"\\x89PNG\\r\\n\\x1a\\nfake-image-data"
+    assert downloaded.content == b"\x89PNG\r\n\x1a\nfake-image-data"
     assert downloaded.headers["content-disposition"].startswith("attachment")
 
     other_token = register_and_login(client, "media-other@example.com")
