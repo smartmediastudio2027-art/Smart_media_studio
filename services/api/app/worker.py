@@ -18,6 +18,7 @@ from app.config import settings
 from app.budget import release_reservation, reserve_max_cost
 from app.job_queue import claim_next_job, finish_job, recover_expired_jobs, renew_lease, retry_job
 from app.models import GenerationJob, MediaAsset
+from app.storage_quota import enforce_storage_quota
 from app.providers.base import (
     GenerationRequest,
     ProviderOutcomeUnknownError,
@@ -65,6 +66,7 @@ def _persist_text_output(db, owner_id: str, job_id: str, output_text: str) -> tu
         temporary_path.replace(output_path)
     finally:
         temporary_path.unlink(missing_ok=True)
+    enforce_storage_quota(db, owner_id, len(encoded))
     asset = MediaAsset(
         owner_id=owner_id,
         original_filename=f"generation-{job_id[:8]}.txt",
