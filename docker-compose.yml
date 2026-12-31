@@ -17,6 +17,12 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
     restart: unless-stopped
   worker:
     build: { context: ./services/api }
@@ -28,7 +34,7 @@ services:
       WORKER_LEASE_SECONDS: 120
       WORKER_MAX_ATTEMPTS: 3
     depends_on:
-      postgres:
+      api:
         condition: service_healthy
     restart: unless-stopped
   web:
