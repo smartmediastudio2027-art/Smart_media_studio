@@ -21,11 +21,11 @@ def _completed_job(client, email, key):
     assert response.status_code == 202
     db = TestingSession()
     try:
-        set_monthly_budget(db, _owner_id(email), 5_000_000)
+        set_monthly_budget(db, _owner_id(client, email), 5_000_000)
         claimed = claim_next_job(db, "usage-test-worker")
         assert claimed is not None
         reserve_max_cost(
-            db, job_id=claimed.id, owner_id=_owner_id(email),
+            db, job_id=claimed.id, owner_id=_owner_id(client, email),
             provider_id="verified-free-test-provider", max_cost_microusd=1_000_000,
         )
         assert finish_job(
