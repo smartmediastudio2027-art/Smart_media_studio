@@ -420,3 +420,25 @@ def test_media_upload_enforces_per_user_rate_limit(client, monkeypatch, tmp_path
     assert identity
     assert limit == 20
     assert window_seconds == 600
+
+
+
+def test_media_upload_stops_when_rate_limit_is_exceeded(client, monkeypatch, tmp_path):
+    from fastapi import HTTPException
+    from app.routers import media as media_routes
+
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+
+    def reject_upload(*args, **kwargs):
+        raise HTTPException(status_code=429, detail="rate limit exceeded")
+
+    monkeypatch.setattr(media_routes, "enforce_rate_limit", reject_upload)
+    token = register_and_login(client, "media-rate-rejected@example.com")
+    response = client.post(
+        "/api/v1/media",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("sample.png", b"\\x89PNG\\r\\n\\x1a\\nfake-image-data", "image/png")},
+    )
+
+    assert response.status_code == 429
+    assert not tmp_path.exists() or list(tmp_path.iterdir()) == []
