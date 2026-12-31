@@ -228,3 +228,38 @@ def test_language_capabilities_do_not_claim_unverified_generation_support(client
     assert all(item["project_settings_available"] for item in payload["languages"])
     assert all(item["generation_verified"] is False for item in payload["languages"])
     assert all(item["providers"] == [] for item in payload["languages"])
+
+
+def test_provider_catalog_does_not_claim_unconfigured_providers(client):
+    response = client.get("/api/v1/capabilities/providers")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["providers"] == []
+    assert payload["registered_count"] == 0
+    assert "No AI provider" in payload["notice"]
+
+
+def test_provider_registry_requires_unique_enabled_provider():
+    from dataclasses import dataclass
+    import pytest
+
+    from app.providers.base import ProviderDescriptor
+    from app.providers.registry import ProviderRegistry
+
+    @dataclass
+    class FakeProvider:
+        descriptor: ProviderDescriptor
+
+        async def submit(self, request):
+            raise NotImplementedError
+
+    registry = ProviderRegistry()
+    disabled = FakeProvider(ProviderDescriptor("disabled", "Disabled", ("text",), enabled=False))
+    with pytest.raises(ValueError):
+        registry.register(disabled)
+
+    enabled = FakeProvider(ProviderDescriptor("test", "Test", ("text",), enabled=True))
+    registry.register(enabled)
+    assert registry.get("test") is enabled
+    with pytest.raises(ValueError):
+        registry.register(enabled)
