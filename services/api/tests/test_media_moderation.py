@@ -66,7 +66,7 @@ def test_invalid_classifier_score_fails_closed(tmp_path, monkeypatch):
 def test_classifier_failure_fails_closed(tmp_path, monkeypatch):
     media = tmp_path / "image.png"
     media.write_bytes(b"image")
-    monkeypatch.setattr("app.media_moderation._run", lambda *a, **k: None)
+    monkeypatch.setattr("app.media_moderation._run", fake_image_decode)
     class BrokenClassifier:
         def predict_unsafe_score(self, image_path):
             raise RuntimeError("model crashed")
@@ -149,7 +149,7 @@ def test_video_scan_fails_if_no_frames_are_extracted(tmp_path, monkeypatch):
 def test_scan_result_records_model_fingerprint_when_available(tmp_path, monkeypatch):
     media = tmp_path / "image.png"
     media.write_bytes(b"image")
-    monkeypatch.setattr("app.media_moderation._run", lambda *a, **k: None)
+    monkeypatch.setattr("app.media_moderation._run", fake_image_decode)
 
     class FingerprintedClassifier:
         model_sha256 = "a" * 64
