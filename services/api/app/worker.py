@@ -36,6 +36,7 @@ MAX_ATTEMPTS = max(1, int(os.getenv("WORKER_MAX_ATTEMPTS", "3")))
 WORKER_CONCURRENCY = min(5, max(1, int(os.getenv("WORKER_CONCURRENCY", "5"))))
 orchestrator = GenerationOrchestrator(
     provider_registry,
+    max_concurrent_jobs=1 if settings.ollama_enabled else 5,
     provider_timeout_seconds=settings.ollama_timeout_seconds if settings.ollama_enabled else 90.0,
 )
 
