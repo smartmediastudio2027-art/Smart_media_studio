@@ -214,3 +214,8 @@ Apache-2.0 اعلام شده است. این موتور فقط متن تولید 
 پس از نصب دستی Ollama و مدل، از رایانه‌ای که به سرویس محلی دسترسی دارد اجرا کنید:
 `python scripts/benchmark_ollama_persian.py --url http://localhost:11434`
 این آزمون پنج درخواست ثابت برای سناریونویسی، گفت‌وگوی محاوره‌ای، خروجی ساختاریافته، ساده‌سازی متن و تداوم شخصیت اجرا می‌کند و گزارش JSON شامل متن خروجی، زمان پاسخ و شمارنده توکن‌ها می‌سازد. وجود نویسه‌های فارسی و پاسخ غیرخالی فقط آزمون سلامت اولیه است؛ امتیاز روانی، صحت factual، صحت حقوقی یا آمادگی انتشار نیست. گزارش باید توسط انسان بازبینی شود. فایل گزارش محلی است و خودکار به مخزن ارسال نمی‌شود.
+
+
+### Safe media-volume maintenance
+
+The worker runs a conservative cleanup pass at startup and every 24 hours by default. It removes only UUID-named application files that are not referenced by `media_assets`, plus recognized temporary `.part`/`.srt` files, after a 24-hour grace period. Unknown filenames, directories, and symlinks are ignored. The grace and interval are configurable with `MEDIA_CLEANUP_GRACE_SECONDS` and `MEDIA_CLEANUP_INTERVAL_SECONDS` (minimum one hour). Cleanup logs counts and reclaimed bytes; it does not delete database records.
