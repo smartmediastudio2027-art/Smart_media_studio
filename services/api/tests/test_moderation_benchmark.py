@@ -71,3 +71,39 @@ def test_load_manifest_rejects_unknown_expected_label(tmp_path):
     manifest.write_text("path,expected,category\nsample.jpg,maybe,ordinary\n", encoding="utf-8")
     with pytest.raises(ValueError, match="expected/category"):
         load_manifest(manifest, root)
+
+
+def test_binary_metrics_counts_false_negatives_and_false_positives():
+    from app.moderation_benchmark import _binary_metrics
+
+    result = _binary_metrics([
+        {"expected": "unsafe", "predicted": "unsafe"},
+        {"expected": "unsafe", "predicted": "safe"},
+        {"expected": "safe", "predicted": "unsafe"},
+        {"expected": "safe", "predicted": "safe"},
+    ])
+    assert (result["tp"], result["fn"], result["fp"], result["tn"]) == (1, 1, 1, 1)
+    assert result["false_negative_rate"] == 0.5
+    assert result["false_positive_rate"] == 0.5
+    assert result["unsafe_samples"] == 2
+
+
+def test_wilson_upper_bound_is_conservative_with_small_sample():
+    from app.moderation_benchmark import _wilson_upper
+
+    assert _wilson_upper(0, 10) > 0.0
+    assert _wilson_upper(0, 400) < _wilson_upper(0, 10)
+    assert _wilson_upper(1, 0) == 1.0
+
+
+def test_classify_probabilities_rejects_non_numeric_scores():
+    with pytest.raises((TypeError, ValueError)):
+        classify_probabilities(["bad", 0.0, 1.0])
+
+
+def test_resolve_dataset_image_rejects_empty_file(tmp_path):
+    root = tmp_path / "dataset"
+    root.mkdir()
+    (root / "empty.jpg").write_bytes(b"")
+    with pytest.raises(ValueError, match="size"):
+        resolve_dataset_image(root, "empty.jpg")
