@@ -1,0 +1,72 @@
+"""Bounded-concurrency generation with transient-failure failover."""
+import asyncio
+import time
+from dataclasses import dataclass
+
+from app.providers.base import (
+    GenerationRequest, GenerationResult, ProviderRejectedError,
+    ProviderUnavailableError,
+)
+from app.providers.registry import ProviderRegistry
+
+
+@dataclass
+class Circuit:
+    failures: int = 0
+    opened_until: float = 0.0
+
+
+class GenerationOrchestrator:
+    def __init__(
+        self,
+        registry: ProviderRegistry,
+        max_concurrent_jobs: int = 5,
+        failure_threshold: int = 2,
+        cooldown_seconds: float = 60.0,
+    ) -> None:
+        if max_concurrent_jobs < 1:
+            raise ValueError("max_concurrent_jobs must be positive")
+        self.registry = registry
+        self._semaphore = asyncio.Semaphore(max_concurrent_jobs)
+        self.failure_threshold = failure_threshold
+        self.cooldown_seconds = cooldown_seconds
+        self._circuits: dict[str, Circuit] = {}
+
+    def _available(self, provider_id: str) -> bool:
+        circuit = self._circuits.get(provider_id)
+        return circuit is None or circuit.opened_until <= time.monotonic()
+
+    def _record_success(self, provider_id: str) -> None:
+        self._circuits.pop(provider_id, None)
+
+    def _record_failure(self, provider_id: str) -> None:
+        circuit = self._circuits.setdefault(provider_id, Circuit())
+        circuit.failures += 1
+        if circuit.failures >= self.failure_threshold:
+            circuit.opened_until = time.monotonic() + self.cooldown_seconds
+
+    async def submit(self, request: GenerationRequest) -> GenerationResult:
+        async with self._semaphore:
+            primary = self.registry.candidates(request.modality, request.language, "primary")
+            standby = self.registry.candidates(request.modality, request.language, "standby")
+            last_error: Exception | None = None
+            attempted = set()
+            for provider in primary + standby:
+                provider_id = provider.descriptor.provider_id
+                if provider_id in attempted or not self._available(provider_id):
+                    continue
+                attempted.add(provider_id)
+                try:
+                    result = await provider.submit(request)
+                    if result.status == "failed":
+                        raise ProviderUnavailableError("Provider reported a failed generation.")
+                    self._record_success(provider_id)
+                    return result
+                except ProviderRejectedError:
+                    raise
+                except (ProviderUnavailableError, TimeoutError, ConnectionError) as exc:
+                    self._record_failure(provider_id)
+                    last_error = exc
+            if last_error:
+                raise ProviderUnavailableError("All eligible providers failed; job must remain queued for retry.") from last_error
+            raise ProviderUnavailableError("No healthy, eligible provider is configured; job must remain queued.")
