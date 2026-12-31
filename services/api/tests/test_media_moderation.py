@@ -1,0 +1,113 @@
+from pathlib import Path
+
+import pytest
+
+from app.media_moderation import MediaModerationError, scan_media
+
+
+class SafeClassifier:
+    def predict_unsafe_score(self, image_path: Path) -> float:
+        assert image_path.is_file()
+        return 0.01
+
+
+class UnsafeClassifier:
+    def predict_unsafe_score(self, image_path: Path) -> float:
+        return 0.99
+
+
+def test_missing_classifier_fails_closed(tmp_path):
+    media = tmp_path / "image.png"
+    media.write_bytes(b"image")
+    result = scan_media(media, "image", None)
+    assert result["allowed"] is False
+    assert result["status"] == "blocked_unavailable"
+
+
+def test_rejects_unsupported_or_missing_media(tmp_path):
+    media = tmp_path / "audio.wav"
+    media.write_bytes(b"audio")
+    with pytest.raises(MediaModerationError):
+        scan_media(media, "audio", SafeClassifier())
+    with pytest.raises(MediaModerationError):
+        scan_media(tmp_path / "missing.png", "image", SafeClassifier())
+
+
+def test_rejects_empty_oversized_and_symlink_files(tmp_path):
+    empty = tmp_path / "empty.png"
+    empty.write_bytes(b"")
+    with pytest.raises(MediaModerationError):
+        scan_media(empty, "image", SafeClassifier())
+    large = tmp_path / "large.png"
+    large.write_bytes(b"x" * 20)
+    with pytest.raises(MediaModerationError):
+        scan_media(large, "image", SafeClassifier(), max_bytes=10)
+    link = tmp_path / "link.png"
+    link.symlink_to(large)
+    with pytest.raises(MediaModerationError):
+        scan_media(link, "image", SafeClassifier())
+
+
+def test_invalid_classifier_score_fails_closed(tmp_path, monkeypatch):
+    media = tmp_path / "image.png"
+    media.write_bytes(b"image")
+    monkeypatch.setattr("app.media_moderation._run", lambda *a, **k: None)
+    class InvalidClassifier:
+        def predict_unsafe_score(self, image_path):
+            return float("nan")
+    with pytest.raises(MediaModerationError):
+        scan_media(media, "image", InvalidClassifier())
+
+
+def test_classifier_failure_fails_closed(tmp_path, monkeypatch):
+    media = tmp_path / "image.png"
+    media.write_bytes(b"image")
+    monkeypatch.setattr("app.media_moderation._run", lambda *a, **k: None)
+    class BrokenClassifier:
+        def predict_unsafe_score(self, image_path):
+            raise RuntimeError("model crashed")
+    with pytest.raises(MediaModerationError):
+        scan_media(media, "image", BrokenClassifier())
+
+
+def test_image_scan_blocks_high_score(tmp_path, monkeypatch):
+    media = tmp_path / "image.png"
+    media.write_bytes(b"image")
+    monkeypatch.setattr("app.media_moderation._run", lambda *a, **k: None)
+    result = scan_media(media, "image", UnsafeClassifier())
+    assert result["allowed"] is False
+    assert result["status"] == "blocked"
+    assert result["frames_checked"] == 1
+
+
+def test_image_scan_reports_no_flag_without_claiming_verified(tmp_path, monkeypatch):
+    media = tmp_path / "image.png"
+    media.write_bytes(b"image")
+    monkeypatch.setattr("app.media_moderation._run", lambda *a, **k: None)
+    result = scan_media(media, "image", SafeClassifier())
+    assert result["allowed"] is True
+    assert result["status"] == "screened_no_flag"
+    assert result["verified"] is False
+
+
+def test_video_scan_is_bounded_and_counts_extracted_frames(tmp_path, monkeypatch):
+    media = tmp_path / "video.mp4"
+    media.write_bytes(b"video")
+    def fake_run(command, *, timeout):
+        pattern = Path(command[-1])
+        for index in range(1, 4):
+            (pattern.parent / f"frame-{index:06d}.jpg").write_bytes(b"frame")
+    monkeypatch.setattr("app.media_moderation._run", fake_run)
+    result = scan_media(media, "video", SafeClassifier(), max_frames=3)
+    assert result["allowed"] is True
+    assert result["frames_checked"] == 3
+    assert result["coverage"] == "at_most_1fps_first_600s"
+
+
+def test_invalid_threshold_and_limits_rejected(tmp_path):
+    media = tmp_path / "image.png"
+    media.write_bytes(b"image")
+    with pytest.raises(ValueError):
+        scan_media(media, "image", SafeClassifier(), threshold=1.0)
+    with pytest.raises(ValueError):
+        scan_media(media, "video", SafeClassifier(), max_frames=121)
