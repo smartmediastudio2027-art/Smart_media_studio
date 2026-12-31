@@ -3,15 +3,19 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { DEFAULT_LOCALE, getLocaleDirection, isLocale, LOCALES, type Locale } from "../lib/i18n/locales";
 import { getMessages } from "../lib/i18n/messages";
+import { useLocale } from "../lib/i18n/use-locale";
 
 type User = { id: string; email: string; created_at: string };
-type Project = { id: string; name: string; description: string; created_at: string; updated_at: string };
+type Project = { id: string; name: string; description: string; content_language: Locale; voice_language: Locale; subtitle_language: Locale; created_at: string; updated_at: string };
 type MediaAsset = { id: string; filename: string; mime_type: string; size_bytes: number; created_at: string };
 type ApiError = { detail?: string };
 
 export default function StudioClient() {
   const [user, setUser] = useState<User | null>(null);
-  const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
+  const [locale, setLocale] = useLocale();
+  const [contentLanguage, setContentLanguage] = useState<Locale>(DEFAULT_LOCALE);
+  const [voiceLanguage, setVoiceLanguage] = useState<Locale>(DEFAULT_LOCALE);
+  const [subtitleLanguage, setSubtitleLanguage] = useState<Locale>(DEFAULT_LOCALE);
   const t = getMessages(locale);
   const [projects, setProjects] = useState<Project[]>([]);
   const [media, setMedia] = useState<MediaAsset[]>([]);
@@ -24,14 +28,8 @@ export default function StudioClient() {
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    const savedLocale = window.localStorage.getItem("sms_locale");
-    if (savedLocale && isLocale(savedLocale)) setLocale(savedLocale);
-  }, []);
-
-  useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = getLocaleDirection(locale);
-    window.localStorage.setItem("sms_locale", locale);
     document.title = t.appName;
   }, [locale, t.appName]);
 
@@ -111,7 +109,7 @@ export default function StudioClient() {
     try {
       const response = await fetch("/api/projects", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: projectName.trim(), description: projectDescription.trim() }),
+        body: JSON.stringify({ name: projectName.trim(), description: projectDescription.trim(), content_language: contentLanguage, voice_language: voiceLanguage, subtitle_language: subtitleLanguage }),
       });
       if (!response.ok) {
         const error = await response.json() as ApiError;
@@ -120,9 +118,12 @@ export default function StudioClient() {
       }
       setProjectName("");
       setProjectDescription("");
+      setContentLanguage(DEFAULT_LOCALE);
+      setVoiceLanguage(DEFAULT_LOCALE);
+      setSubtitleLanguage(DEFAULT_LOCALE);
       await loadProjects();
       setMessage(t.projectCreated);
-    } catch { setMessage("ارتباط با سرویس برقرار نشد."); }
+    } catch { setMessage(t.serviceUnavailable); }
     finally { setBusy(false); }
   }
 
@@ -175,10 +176,13 @@ export default function StudioClient() {
     <header className="topbar">
       <div className="brand-mark" aria-hidden="true">م</div>
       <div><p className="eyebrow">SMART MEDIA STUDIO</p><h1>{t.appName}</h1></div>
-      <div className="locale-control"><label htmlFor="locale-select">{t.localeLabel}</label><select id="locale-select" value={locale} onChange={(event) => { const value = event.target.value; if (isLocale(value)) setLocale(value); }}>{Object.entries(LOCALES).map(([code, item]) => <option key={code} value={code}>{item.label}</option>)}</select></div>\n      <span className="version">{t.version}</span>
+      <div className="locale-control"><label htmlFor="locale-select">{t.localeLabel}</label><select id="locale-select" value={locale} onChange={(event) => { const value = event.target.value; if (isLocale(value)) setLocale(value); }}>{Object.entries(LOCALES).map(([code, item]) => <option key={code} value={code}>{item.label}</option>)}</select></div>
+      <span className="version">{t.version}</span>
     </header>
 
-    \n\n    {!user ? <section className="auth-panel">
+    
+
+    {!user ? <section className="auth-panel">
       <p className="eyebrow">{t.secureWorkspace}</p>
       <h2>{registerMode ? t.createAccount : t.signIn}</h2>
       <p className="hero-copy">{t.signInHelp}</p>
@@ -204,11 +208,28 @@ export default function StudioClient() {
         <input id="project-name" value={projectName} maxLength={120} required onChange={(event) => setProjectName(event.target.value)} placeholder={t.projectExample} />
         <label htmlFor="project-description">{t.descriptionOptional}</label>
         <textarea id="project-description" value={projectDescription} maxLength={5000} rows={3} onChange={(event) => setProjectDescription(event.target.value)} />
+        <div className="project-language-grid">
+          <label>{t.contentLanguage}
+            <select value={contentLanguage} onChange={(event) => { if (isLocale(event.target.value)) setContentLanguage(event.target.value); }}>
+              {Object.entries(LOCALES).map(([code, item]) => <option key={code} value={code}>{item.label}</option>)}
+            </select>
+          </label>
+          <label>{t.voiceLanguage}
+            <select value={voiceLanguage} onChange={(event) => { if (isLocale(event.target.value)) setVoiceLanguage(event.target.value); }}>
+              {Object.entries(LOCALES).map(([code, item]) => <option key={code} value={code}>{item.label}</option>)}
+            </select>
+          </label>
+          <label>{t.subtitleLanguage}
+            <select value={subtitleLanguage} onChange={(event) => { if (isLocale(event.target.value)) setSubtitleLanguage(event.target.value); }}>
+              {Object.entries(LOCALES).map(([code, item]) => <option key={code} value={code}>{item.label}</option>)}
+            </select>
+          </label>
+        </div>
         <button type="submit" disabled={busy}>{t.createProject}</button>
       </form>
       <div className="section-heading"><div><p className="eyebrow">{t.projectsEyebrow}</p><h2>{t.myProjects}</h2></div><span className="muted">{projects.length} {t.projectsCount}</span></div>
       {projects.length ? <div className="project-list">{projects.map((project) => <article className="project-card" key={project.id}>
-        <div><h3>{project.name}</h3><p>{project.description || t.noDescription}</p></div>
+        <div><h3>{project.name}</h3><p>{project.description || t.noDescription}</p><p className="project-language-meta">{t.contentLanguage}: {LOCALES[project.content_language].label} · {t.voiceLanguage}: {LOCALES[project.voice_language].label} · {t.subtitleLanguage}: {LOCALES[project.subtitle_language].label}</p></div>
         <button className="danger-button" type="button" onClick={() => deleteProject(project.id)}>{t.delete}</button>
       </article>)}</div> : <p className="empty-state">{t.noProjects}</p>}
       <div className="section-heading"><div><p className="eyebrow">{t.mediaEyebrow}</p><h2>{t.myMedia}</h2></div><span className="muted">{media.length} {t.filesCount}</span></div>
