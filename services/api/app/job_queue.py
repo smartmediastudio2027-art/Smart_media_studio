@@ -4,7 +4,7 @@ Provider execution is deliberately separate: these primitives do not dispatch jo
 """
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import case, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.models import GenerationJob
@@ -97,14 +97,23 @@ def recover_expired_jobs(
         )
         .execution_options(synchronize_session=False)
     )
+    # Exponential backoff prevents a broken provider or worker from causing
+    # a hot retry loop. Compute timestamps in SQL so each row uses its own
+    # attempt count while recovery remains an atomic bulk update.
+    retry_at = case(
+        (GenerationJob.attempts <= 1, current + timedelta(seconds=5)),
+        (GenerationJob.attempts == 2, current + timedelta(seconds=15)),
+        (GenerationJob.attempts == 3, current + timedelta(seconds=30)),
+        else_=current + timedelta(seconds=60),
+    )
     requeued = db.execute(
         update(GenerationJob)
         .where(expired, GenerationJob.attempts < max_attempts)
         .values(
             **common,
             status="queued",
-            next_attempt_at=current,
-            last_error="Worker lease expired; returned to queue.",
+            next_attempt_at=retry_at,
+            last_error="Worker lease expired; returned to queue with backoff.",
         )
         .execution_options(synchronize_session=False)
     )
