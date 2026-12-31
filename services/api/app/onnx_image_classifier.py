@@ -5,6 +5,7 @@ The caller must supply an existing reviewed ONNX file.
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 from pathlib import Path
@@ -53,6 +54,11 @@ class OnnxImageClassifier:
         options = ort.SessionOptions()
         options.intra_op_num_threads = max(1, min(4, os.cpu_count() or 1))
         options.inter_op_num_threads = 1
+        digest = hashlib.sha256()
+        with self.model_path.open("rb") as model_stream:
+            for chunk in iter(lambda: model_stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        self.model_sha256 = digest.hexdigest()
         self.session = ort.InferenceSession(
             str(self.model_path),
             sess_options=options,
