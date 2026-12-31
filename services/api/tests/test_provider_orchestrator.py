@@ -246,3 +246,40 @@ def test_paid_primary_failure_releases_reservation_before_free_standby():
         ("reserve", "paid-primary", 150_000),
         ("release", "paid-primary"),
     ]
+
+
+def test_budget_denied_paid_primary_can_fall_back_to_free_standby():
+    @dataclass
+    class PaidProvider:
+        descriptor: ProviderDescriptor
+        calls: int = 0
+
+        async def estimate_max_cost_microusd(self, request):
+            return 80_000
+
+        async def submit(self, request):
+            self.calls += 1
+            return GenerationResult(self.descriptor.provider_id, "should-not-run", "succeeded", cost_microusd=1)
+
+    registry = ProviderRegistry(allow_paid_providers=True)
+    primary = PaidProvider(ProviderDescriptor(
+        "paid-over-budget", "Paid over budget", ("image",),
+        pricing_model="per_image", commercial_use_verified=True, enabled=True,
+    ))
+    standby = FakeProvider(ProviderDescriptor(
+        "free-fallback", "Free fallback", ("image",),
+        pricing_model="free", commercial_use_verified=True, enabled=True, tier="standby",
+    ))
+    registry.register(primary)
+    registry.register(standby)
+
+    async def deny_budget(provider_id, maximum):
+        raise ValueError("monthly limit reached")
+
+    result = asyncio.run(GenerationOrchestrator(registry).submit(
+        GenerationRequest("project-1", "image", "test", "fa"),
+        reserve_budget=deny_budget,
+    ))
+    assert result.provider_id == "free-fallback"
+    assert primary.calls == 0
+    assert standby.calls == 1
