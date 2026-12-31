@@ -63,11 +63,16 @@ def reserve_max_cost(
         raise ValueError("Budget can only be reserved for a claimed, running generation job.")
     existing = db.scalar(select(BudgetReservation).where(
         BudgetReservation.generation_job_id == job_id
-    ))
+    ).with_for_update())
     if existing is not None:
-        if existing.owner_id == owner_id and existing.provider_id == provider_id and existing.reserved_microusd == max_cost_microusd:
-            return existing
-        raise ValueError("A conflicting reservation already exists for this job.")
+        if existing.owner_id != owner_id:
+            raise ValueError("A conflicting reservation already exists for this job.")
+        if existing.status == "reserved":
+            if existing.provider_id == provider_id and existing.reserved_microusd == max_cost_microusd:
+                return existing
+            raise ValueError("An active reservation already exists for this job.")
+        if existing.status != "released":
+            raise ValueError("A settled or held reservation cannot be reused.")
 
     budget = db.scalar(
         select(UserBudget).where(UserBudget.owner_id == owner_id).with_for_update()
@@ -83,13 +88,22 @@ def reserve_max_cost(
     if used + budget.reserved_microusd + max_cost_microusd > budget.monthly_limit_microusd:
         raise BudgetExceededError("Monthly spending limit would be exceeded; paid dispatch is blocked.")
 
-    reservation = BudgetReservation(
-        id=str(uuid4()), generation_job_id=job_id, owner_id=owner_id,
-        provider_id=provider_id, reserved_microusd=max_cost_microusd,
-        status="reserved",
-    )
+    if existing is not None:
+        reservation = existing
+        reservation.provider_id = provider_id
+        reservation.reserved_microusd = max_cost_microusd
+        reservation.actual_cost_microusd = None
+        reservation.status = "reserved"
+        reservation.created_at = utcnow()
+        reservation.settled_at = None
+    else:
+        reservation = BudgetReservation(
+            id=str(uuid4()), generation_job_id=job_id, owner_id=owner_id,
+            provider_id=provider_id, reserved_microusd=max_cost_microusd,
+            status="reserved",
+        )
+        db.add(reservation)
     budget.reserved_microusd += max_cost_microusd
-    db.add(reservation)
     db.commit()
     db.refresh(reservation)
     return reservation
