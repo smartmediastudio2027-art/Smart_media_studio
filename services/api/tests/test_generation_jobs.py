@@ -1,7 +1,8 @@
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import select
 
 from app.models import GenerationJob
+from app.routers import generation as generation_routes
 from test_health import register_and_login
 
 
@@ -46,3 +47,20 @@ def test_generation_job_requires_owned_project(client):
         json={"project_id": "missing", "modality": "image", "prompt": "یک تصویر"},
     )
     assert response.status_code == 404
+
+
+def test_generation_job_submission_is_rate_limited(client, monkeypatch):
+    token = register_and_login(client, "generation-rate-limit@example.com")
+    headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": "gen-request-0003"}
+    project = client.post("/api/v1/projects", headers=headers, json={"name": "پروژه محدودیت"}).json()
+
+    def reject(*args, **kwargs):
+        raise HTTPException(status_code=429, detail="rate limited")
+
+    monkeypatch.setattr(generation_routes, "enforce_rate_limit", reject)
+    response = client.post(
+        "/api/v1/generation-jobs",
+        headers=headers,
+        json={"project_id": project["id"], "modality": "image", "prompt": "یک تصویر"},
+    )
+    assert response.status_code == 429
