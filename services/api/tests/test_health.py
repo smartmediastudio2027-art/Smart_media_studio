@@ -49,6 +49,20 @@ def test_api_rejects_oversized_declared_request_body(client):
     assert response.status_code == 413
 
 
+def test_api_rejects_invalid_declared_request_body_length(client):
+    malformed = client.get(
+        "/api/v1/health",
+        headers={"Content-Length": "not-a-number"},
+    )
+    assert malformed.status_code == 400
+
+    negative = client.get(
+        "/api/v1/health",
+        headers={"Content-Length": "-1"},
+    )
+    assert negative.status_code == 413
+
+
 def test_projects_require_authentication(client):
     response = client.get("/api/v1/projects")
     assert response.status_code == 401
@@ -130,6 +144,22 @@ def test_media_upload_download_and_owner_isolation(client, monkeypatch, tmp_path
     deleted = client.delete(f"/api/v1/media/{asset['id']}", headers=headers)
     assert deleted.status_code == 204
     assert client.get("/api/v1/media", headers=headers).json() == []
+
+
+def test_media_upload_rejects_file_over_configured_limit(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    monkeypatch.setattr(settings, "media_max_bytes", 32)
+    token = register_and_login(client, "media-large@example.com")
+    payload = b"\\x89PNG\\r\\n\\x1a\\n" + (b"x" * 40)
+
+    response = client.post(
+        "/api/v1/media",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("large.png", payload, "image/png")},
+    )
+
+    assert response.status_code == 413
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_media_rejects_unsupported_content_type(client, monkeypatch, tmp_path):
