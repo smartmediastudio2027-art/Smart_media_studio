@@ -198,7 +198,7 @@ def finish_job(
         if usage_cost_microusd < 0 or usage_quantity < 0:
             db.rollback()
             raise ValueError("Usage cost and quantity cannot be negative.")
-        if not provider_id or not usage_unit or len(usage_unit) > 30:
+        if not provider_id or len(provider_id) > 80 or not usage_unit or len(usage_unit) > 30:
             db.rollback()
             raise ValueError("Valid provider and usage unit are required for usage accounting.")
         existing = db.scalar(
