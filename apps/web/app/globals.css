@@ -487,3 +487,9 @@ footer{margin-top:38px;padding-top:20px}
 .speech-check{margin:0;color:var(--muted);font-size:.9rem;line-height:1.7}
 .speech-check span{display:inline-grid;place-items:center;width:1.35rem;height:1.35rem;margin-inline-end:.35rem;border-radius:50%;background:rgba(125,169,244,.14);color:#c7dcff}
 @media(max-width:560px){.speech-controls{grid-template-columns:1fr}.speech-controls label{grid-column:auto}}
+
+
+.speech-segments { margin-top: 1rem; }
+.speech-segments ol { display: grid; gap: .65rem; padding-inline-start: 1.5rem; }
+.speech-segments li { display: grid; gap: .25rem; padding: .65rem .8rem; border: 1px solid var(--border, #ddd); border-radius: .7rem; }
+.speech-segment-time { font-size: .78rem; opacity: .72; direction: ltr; text-align: right; }
