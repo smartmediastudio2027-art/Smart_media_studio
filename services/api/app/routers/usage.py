@@ -133,6 +133,7 @@ def list_pending_reconciliations(
         .where(
             BudgetReservation.owner_id == user.id,
             BudgetReservation.status == "reserved",
+            GenerationJob.status == "failed",
         )
         .order_by(BudgetReservation.created_at.asc())
     ).all()
