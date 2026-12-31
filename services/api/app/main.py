@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.routers import auth, capabilities, generation, media, projects, quality, speech_quality, usage
+from app.request_body_limit import UploadBodyLimitMiddleware
 
 app = FastAPI(
     title=settings.app_name,
@@ -11,6 +12,11 @@ app = FastAPI(
     description="API حساب کاربری، مدیریت پروژه و کتابخانه رسانه‌ای خصوصی استودیوی هوشمند",
     docs_url="/docs" if settings.app_env != "production" else None,
     redoc_url=None,
+)
+app.add_middleware(
+    UploadBodyLimitMiddleware,
+    max_bytes=settings.media_max_bytes + 1024 * 1024,
+    upload_path=f"{settings.api_prefix}/media",
 )
 app.add_middleware(
     CORSMiddleware,
