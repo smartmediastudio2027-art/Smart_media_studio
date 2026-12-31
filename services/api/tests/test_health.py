@@ -290,6 +290,13 @@ def test_burn_subtitles_creates_private_mp4_for_owner(client, monkeypatch, tmp_p
         "app.routers.media.probe_media",
         lambda path, modality: SimpleNamespace(duration_seconds=5.0, width=None, height=None),
     )
+    monkeypatch.setattr(
+        "app.routers.media.verify_media_integrity",
+        lambda path, modality, duration=None: {
+            "passed": True, "method": "ffmpeg_full_decode",
+            "coverage_percent": 100, "sampled_seconds": duration, "limitations": [],
+        },
+    )
 
     def fake_render(source, srt_path, output_path, timeout, max_output_bytes):
         assert "سلام" in srt_path.read_text(encoding="utf-8-sig")
@@ -357,6 +364,39 @@ def test_burn_subtitles_rejects_cues_outside_video_duration(client, monkeypatch,
     )
     assert response.status_code == 422
     assert len(list(tmp_path.iterdir())) == 1  # Only the original uploaded asset remains.
+
+
+def test_burn_subtitles_rejects_undecodable_output_even_when_metadata_matches(client, monkeypatch, tmp_path):
+    monkeypatch.setattr("app.routers.media.enforce_rate_limit", lambda *args, **kwargs: None)
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    monkeypatch.setattr(
+        "app.routers.media.probe_media",
+        lambda path, modality: SimpleNamespace(duration_seconds=5.0, width=1080, height=1920),
+    )
+    monkeypatch.setattr(
+        "app.routers.media.render_subtitles",
+        lambda source, srt_path, output_path, timeout, max_output_bytes: output_path.write_bytes(b"bad-stream"),
+    )
+    def reject_decode(path, modality, duration=None):
+        raise ValueError("Decoded media stream is corrupt.")
+
+    monkeypatch.setattr("app.routers.media.verify_media_integrity", reject_decode)
+    token = register_and_login(client, "burn-decode-fail@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    uploaded = client.post(
+        "/api/v1/media", headers=headers,
+        files={"file": ("source.mp4", b"\\x00\\x00\\x00\\x18ftypisom" + b"video", "video/mp4")},
+    )
+    assert uploaded.status_code == 201
+    response = client.post(
+        f"/api/v1/media/{uploaded.json()['id']}/burn-subtitles",
+        headers=headers,
+        json={"cues": [{"start_seconds": 0, "end_seconds": 2, "text": "سلام"}]},
+    )
+    assert response.status_code == 422
+    assert len(list(tmp_path.iterdir())) == 1
 
 
 def test_burn_subtitles_rejects_malformed_rendered_output(client, monkeypatch, tmp_path):
