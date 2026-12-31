@@ -114,3 +114,65 @@ def update_monthly_budget(
         "reserved_microusd": budget.reserved_microusd,
         "configured": True,
     }
+
+
+class ReconciliationInput(BaseModel):
+    provider_id: str = Field(min_length=1, max_length=80)
+    actual_cost_microusd: int = Field(ge=0, le=10_000_000_000_000)
+    confirmed_from_provider_billing: bool
+
+
+@router.get("/reconciliation")
+def list_pending_reconciliations(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    rows = db.execute(
+        select(BudgetReservation, GenerationJob.status, GenerationJob.last_error)
+        .join(GenerationJob, GenerationJob.id == BudgetReservation.generation_job_id)
+        .where(
+            BudgetReservation.owner_id == user.id,
+            BudgetReservation.status == "reserved",
+        )
+        .order_by(BudgetReservation.created_at.asc())
+    ).all()
+    return {
+        "items": [
+            {
+                "job_id": reservation.generation_job_id,
+                "provider_id": reservation.provider_id,
+                "reserved_microusd": reservation.reserved_microusd,
+                "job_status": status,
+                "reason": error or "Provider outcome requires billing verification.",
+            }
+            for reservation, status, error in rows
+        ],
+        "notice": "Verify the provider billing dashboard before reconciling. Never guess the actual charge.",
+    }
+
+
+@router.post("/reconciliation/{job_id}")
+def reconcile_pending_job(
+    job_id: str,
+    payload: ReconciliationInput,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    if not payload.confirmed_from_provider_billing:
+        raise HTTPException(
+            status_code=400,
+            detail="برای ثبت نتیجه، ابتدا مبلغ را در پنل صورتحساب ارائه‌دهنده بررسی و تأیید کنید.",
+        )
+    try:
+        changed = reconcile_reservation(
+            db,
+            job_id=job_id,
+            owner_id=user.id,
+            provider_id=payload.provider_id,
+            actual_cost_microusd=payload.actual_cost_microusd,
+        )
+    except BudgetExceededError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"reconciled": True, "changed": changed}
