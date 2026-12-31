@@ -209,3 +209,12 @@ def test_worker_completes_text_job_and_persists_private_download(client, monkeyp
     downloaded = client.get(f"/api/v1/media/{asset_id}/download", headers=headers)
     assert downloaded.status_code == 200
     assert downloaded.content.decode("utf-8") == "متن فارسی تولیدشده"
+
+
+def test_worker_slot_count_serializes_local_ollama_and_caps_general_workers(monkeypatch):
+    from app import worker
+
+    assert worker._worker_slot_count(ollama_enabled=True, configured="5") == 1
+    assert worker._worker_slot_count(ollama_enabled=False, configured="5") == 5
+    assert worker._worker_slot_count(ollama_enabled=False, configured="99") == 5
+    assert worker._worker_slot_count(ollama_enabled=False, configured="0") == 1
