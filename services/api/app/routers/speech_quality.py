@@ -1,6 +1,16 @@
-from fastapi import APIRouter, Depends
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.asr import (
+    ASRError, ASRNotConfiguredError, ASRTimeoutError, transcribe_persian_audio,
+)
+from app.config import settings
+from app.db import get_db
 from app.dependencies import get_current_user
-from app.models import User
+from app.models import MediaAsset, User
 from app.speech_quality import PersianSpeechInput, evaluate_persian_speech
 
 router = APIRouter(prefix="/quality/speech", tags=["speech-quality"])
@@ -15,4 +25,46 @@ def speech_preflight(
         "owner_scope": "private",
         "user_id": str(user.id),
         **evaluate_persian_speech(payload),
+    }
+
+
+@router.post("/assets/{asset_id}/transcribe")
+async def transcribe_speech_asset(
+    asset_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Transcribe only an audio asset owned by the authenticated user."""
+    asset = db.scalar(select(MediaAsset).where(
+        MediaAsset.id == asset_id, MediaAsset.owner_id == user.id
+    ))
+    if asset is None:
+        raise HTTPException(status_code=404, detail="فایل صوتی پیدا نشد.")
+    if not asset.mime_type.startswith("audio/"):
+        raise HTTPException(status_code=415, detail="فقط فایل صوتی قابل تبدیل به متن است.")
+    root = Path(settings.media_storage_path).resolve()
+    path = (root / asset.stored_filename).resolve()
+    if path.parent != root or not path.is_file():
+        raise HTTPException(status_code=404, detail="محتوای فایل صوتی در دسترس نیست.")
+    try:
+        result = await transcribe_persian_audio(path, settings)
+        report = evaluate_persian_speech(PersianSpeechInput(
+            transcript=result["transcript"],
+            duration_seconds=result["duration_seconds"],
+            segments=result["segments"],
+        ))
+    except ASRNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ASRTimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except ASRError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "asset_id": asset.id,
+        "filename": asset.original_filename,
+        "owner_scope": "private",
+        "engine": result["engine"],
+        "asr_verified": False,
+        "notice": "متن به‌صورت خودکار تولید شده و برای اصلاح خطاهای احتمالی باید بازبینی شود.",
+        **report,
     }
