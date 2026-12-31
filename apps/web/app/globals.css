@@ -535,3 +535,5 @@ footer{margin-top:38px;padding-top:20px}
 .generation-note{margin:.8rem 0;color:var(--muted);font-size:.85rem;line-height:1.7}
 .generation-result{display:grid;gap:.5rem;margin-top:1rem;padding:1rem;border:1px solid var(--line);border-radius:.85rem;background:rgba(2,6,23,.25);overflow-wrap:anywhere}
 .generation-result a{justify-self:start;color:var(--text);text-decoration:underline;text-underline-offset:3px}
+
+.asset-health-result { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.85rem; }
