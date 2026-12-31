@@ -219,3 +219,8 @@ Apache-2.0 اعلام شده است. این موتور فقط متن تولید 
 ### Safe media-volume maintenance
 
 The worker runs a conservative cleanup pass at startup and every 24 hours by default. It removes only UUID-named application files that are not referenced by `media_assets`, plus recognized temporary `.part`/`.srt` files, after a 24-hour grace period. Unknown filenames, directories, and symlinks are ignored. The grace and interval are configurable with `MEDIA_CLEANUP_GRACE_SECONDS` and `MEDIA_CLEANUP_INTERVAL_SECONDS` (minimum one hour). Cleanup logs counts and reclaimed bytes; it does not delete database records.
+
+
+### Media file integrity checks
+
+Authenticated users can run `POST /api/v1/quality/assets/{asset_id}` from the media library. The check is owner-scoped and rate-limited to five runs per account per ten minutes. It probes container/stream metadata with FFprobe, then performs a bounded FFmpeg decode with `-xerror` and strict error detection to catch corrupt or truncated content. Images are decoded as a frame; audio/video are decoded for up to ten minutes. Longer files report partial coverage, not a full-file pass. Audio/video signal heuristics (silence, black frames and peak level) remain separate from decode integrity. A successful decode does not certify visual quality, speech intelligibility, subtitle sync or legal correctness.
