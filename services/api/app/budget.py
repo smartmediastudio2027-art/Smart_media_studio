@@ -1,0 +1,145 @@
+"""Atomic monthly spending limits and per-job maximum-cost reservations.
+
+Amounts are integer micro-USD. Paid dispatch must reserve a provider-guaranteed
+maximum before submission; estimates that are not hard upper bounds are rejected
+by policy and must never be treated as safe reservations.
+"""
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models import BudgetReservation, GenerationJob, UsageRecord, UserBudget, utcnow
+
+
+class BudgetExceededError(ValueError):
+    pass
+
+
+def current_month_start(now: datetime | None = None) -> datetime:
+    current = now or datetime.now(timezone.utc)
+    return datetime(current.year, current.month, 1, tzinfo=timezone.utc)
+
+
+def set_monthly_budget(db: Session, owner_id: str, limit_microusd: int) -> UserBudget:
+    if limit_microusd < 0:
+        raise ValueError("Monthly budget cannot be negative.")
+    budget = db.scalar(select(UserBudget).where(UserBudget.owner_id == owner_id).with_for_update())
+    if budget is None:
+        budget = UserBudget(owner_id=owner_id, monthly_limit_microusd=limit_microusd, reserved_microusd=0)
+        db.add(budget)
+    else:
+        used = int(db.scalar(
+            select(func.coalesce(func.sum(UsageRecord.cost_microusd), 0)).where(
+                UsageRecord.owner_id == owner_id,
+                UsageRecord.recorded_at >= current_month_start(),
+            )
+        ) or 0)
+        if used + budget.reserved_microusd > limit_microusd:
+            raise BudgetExceededError("New monthly limit is below already used plus reserved funds.")
+        budget.monthly_limit_microusd = limit_microusd
+    db.commit()
+    db.refresh(budget)
+    return budget
+
+
+def reserve_max_cost(
+    db: Session,
+    *,
+    job_id: str,
+    owner_id: str,
+    provider_id: str,
+    max_cost_microusd: int,
+) -> BudgetReservation:
+    if max_cost_microusd < 0 or not provider_id or len(provider_id) > 80:
+        raise ValueError("A nonnegative maximum cost and valid provider are required.")
+    job = db.scalar(select(GenerationJob).where(
+        GenerationJob.id == job_id, GenerationJob.owner_id == owner_id
+    ))
+    if job is None:
+        raise ValueError("Generation job does not belong to this user.")
+    existing = db.scalar(select(BudgetReservation).where(
+        BudgetReservation.generation_job_id == job_id
+    ))
+    if existing is not None:
+        if existing.owner_id == owner_id and existing.provider_id == provider_id and existing.reserved_microusd == max_cost_microusd:
+            return existing
+        raise ValueError("A conflicting reservation already exists for this job.")
+
+    budget = db.scalar(
+        select(UserBudget).where(UserBudget.owner_id == owner_id).with_for_update()
+    )
+    if budget is None:
+        raise BudgetExceededError("No monthly spending limit is configured; paid dispatch is blocked.")
+    used = int(db.scalar(
+        select(func.coalesce(func.sum(UsageRecord.cost_microusd), 0)).where(
+            UsageRecord.owner_id == owner_id,
+            UsageRecord.recorded_at >= current_month_start(),
+        )
+    ) or 0)
+    if used + budget.reserved_microusd + max_cost_microusd > budget.monthly_limit_microusd:
+        raise BudgetExceededError("Monthly spending limit would be exceeded; paid dispatch is blocked.")
+
+    reservation = BudgetReservation(
+        id=str(uuid4()), generation_job_id=job_id, owner_id=owner_id,
+        provider_id=provider_id, reserved_microusd=max_cost_microusd,
+        status="reserved",
+    )
+    budget.reserved_microusd += max_cost_microusd
+    db.add(reservation)
+    db.commit()
+    db.refresh(reservation)
+    return reservation
+
+
+def release_reservation(db: Session, *, job_id: str, owner_id: str) -> bool:
+    reservation = db.scalar(
+        select(BudgetReservation).where(
+            BudgetReservation.generation_job_id == job_id,
+            BudgetReservation.owner_id == owner_id,
+            BudgetReservation.status == "reserved",
+        ).with_for_update()
+    )
+    if reservation is None:
+        return False
+    budget = db.scalar(select(UserBudget).where(UserBudget.owner_id == owner_id).with_for_update())
+    if budget is None or budget.reserved_microusd < reservation.reserved_microusd:
+        raise RuntimeError("Budget reservation accounting is inconsistent.")
+    budget.reserved_microusd -= reservation.reserved_microusd
+    reservation.status = "released"
+    reservation.settled_at = utcnow()
+    db.commit()
+    return True
+
+
+def settle_reservation(db: Session, *, job_id: str, owner_id: str, provider_id: str, actual_cost_microusd: int) -> bool:
+    if actual_cost_microusd < 0:
+        raise ValueError("Actual cost cannot be negative.")
+    reservation = db.scalar(
+        select(BudgetReservation).where(
+            BudgetReservation.generation_job_id == job_id,
+            BudgetReservation.owner_id == owner_id,
+        ).with_for_update()
+    )
+    if reservation is None:
+        if actual_cost_microusd == 0:
+            return False
+        raise BudgetExceededError("Paid result has no prior budget reservation; reconciliation required.")
+    if reservation.status == "settled":
+        if reservation.actual_cost_microusd == actual_cost_microusd:
+            return False
+        raise ValueError("Conflicting actual cost for an already settled reservation.")
+    if reservation.status != "reserved" or reservation.provider_id != provider_id:
+        raise ValueError("Reservation is not active or provider does not match.")
+    if actual_cost_microusd > reservation.reserved_microusd:
+        raise BudgetExceededError("Provider actual cost exceeded its guaranteed maximum; manual reconciliation required.")
+    budget = db.scalar(select(UserBudget).where(UserBudget.owner_id == owner_id).with_for_update())
+    if budget is None or budget.reserved_microusd < reservation.reserved_microusd:
+        raise RuntimeError("Budget reservation accounting is inconsistent.")
+    budget.reserved_microusd -= reservation.reserved_microusd
+    reservation.actual_cost_microusd = actual_cost_microusd
+    reservation.status = "settled"
+    reservation.settled_at = utcnow()
+    db.commit()
+    return True
