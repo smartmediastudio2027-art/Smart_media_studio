@@ -89,3 +89,47 @@ def test_project_is_not_visible_to_another_user(client):
         headers={"Authorization": f"Bearer {other_token}"},
     )
     assert response.status_code == 404
+
+
+def test_media_upload_download_and_owner_isolation(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    token = register_and_login(client, "media-owner@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    uploaded = client.post(
+        "/api/v1/media",
+        headers=headers,
+        files={"file": ("sample.png", b"fake-image-data", "image/png")},
+    )
+    assert uploaded.status_code == 201
+    asset = uploaded.json()
+    assert asset["filename"] == "sample.png"
+    assert asset["size_bytes"] == len(b"fake-image-data")
+
+    listed = client.get("/api/v1/media", headers=headers)
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+
+    downloaded = client.get(f"/api/v1/media/{asset['id']}/download", headers=headers)
+    assert downloaded.status_code == 200
+    assert downloaded.content == b"fake-image-data"
+    assert downloaded.headers["content-disposition"].startswith("attachment")
+
+    other_token = register_and_login(client, "media-other@example.com")
+    other_headers = {"Authorization": f"Bearer {other_token}"}
+    forbidden = client.get(f"/api/v1/media/{asset['id']}/download", headers=other_headers)
+    assert forbidden.status_code == 404
+
+    deleted = client.delete(f"/api/v1/media/{asset['id']}", headers=headers)
+    assert deleted.status_code == 204
+    assert client.get("/api/v1/media", headers=headers).json() == []
+
+
+def test_media_rejects_unsupported_content_type(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    token = register_and_login(client, "media-type@example.com")
+    response = client.post(
+        "/api/v1/media",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("payload.exe", b"nope", "application/x-msdownload")},
+    )
+    assert response.status_code == 415
