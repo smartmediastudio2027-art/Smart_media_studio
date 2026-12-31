@@ -5,7 +5,7 @@ export default function OfflinePage() {
         <h1>حالت آفلاین استودیو</h1>
         <p>اتصال اینترنت در دسترس نیست. پوسته برنامه بارگذاری شده است، اما ورود، همگام‌سازی حساب و موتورهای ابری تا بازگشت اتصال کار نمی‌کنند.</p>
         <p>فایل‌ها و پروژه‌های خصوصی برای امنیت در حافظه عمومی مرورگر ذخیره نمی‌شوند.</p>
-        <button type="button" onClick={() => window.location.assign("/")} style={{ padding: "10px 16px", borderRadius: 9, border: 0, cursor: "pointer" }}>تلاش دوباره</button>
+        <a href="/" style={{ display: "inline-block", padding: "10px 16px", borderRadius: 9, background: "#a9c8f5", color: "#101b32", textDecoration: "none" }}>تلاش دوباره</a>
       </section>
     </main>
   );
