@@ -68,7 +68,9 @@ def test_orchestrator_rejects_nonpositive_concurrency():
     with pytest.raises(ValueError):
         GenerationOrchestrator(ProviderRegistry(), max_concurrent_jobs=0)
 
-def test_orchestrator_times_out_slow_primary_and_fails_over():
+def test_orchestrator_does_not_fail_over_when_submission_timeout_is_ambiguous():
+    from app.providers.base import ProviderOutcomeUnknownError
+
     @dataclass
     class SlowProvider:
         descriptor: ProviderDescriptor
@@ -87,11 +89,11 @@ def test_orchestrator_times_out_slow_primary_and_fails_over():
     orchestrator = GenerationOrchestrator(registry, provider_timeout_seconds=0.005)
     request = GenerationRequest("project-1", "video", "test", "fa")
 
-    result = asyncio.run(orchestrator.submit(request))
+    with pytest.raises(ProviderOutcomeUnknownError):
+        asyncio.run(orchestrator.submit(request))
 
-    assert result.provider_id == "fast-standby"
     assert primary.calls == 1
-    assert standby.calls == 1
+    assert standby.calls == 0
 
 
 def test_orchestrator_rejects_nonpositive_provider_timeout():
