@@ -14,6 +14,11 @@ class Settings(BaseSettings):
     media_storage_path: str = "./data/media"
     media_max_bytes: int = 52428800
     allow_paid_providers: bool = False
+    # Optional local Ollama engine. Disabled by default; no model is pulled automatically.
+    ollama_enabled: bool = False
+    ollama_base_url: str = "http://ollama:11434"
+    ollama_model: str = "qwen2.5:1.5b"
+    ollama_timeout_seconds: int = 300
     # Local ASR is opt-in. No model weights or hosted API are downloaded/used by default.
     asr_enabled: bool = False
     asr_binary_path: str = "whisper-cli"
