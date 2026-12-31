@@ -442,3 +442,57 @@ def test_media_upload_stops_when_rate_limit_is_exceeded(client, monkeypatch, tmp
 
     assert response.status_code == 429
     assert not tmp_path.exists() or list(tmp_path.iterdir()) == []
+
+
+def test_media_storage_quota_blocks_upload_and_reports_usage(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    monkeypatch.setattr(settings, "media_user_quota_bytes", 20)
+    token = register_and_login(client, "media-quota@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    before = client.get("/api/v1/media/storage", headers=headers)
+    assert before.status_code == 200
+    assert before.json() == {
+        "used_bytes": 0,
+        "quota_bytes": 20,
+        "remaining_bytes": 20,
+        "usage_percent": 0,
+    }
+
+    payload = b"\\x89PNG\\r\\n\\x1a\\nquota-test-payload"
+    response = client.post(
+        "/api/v1/media",
+        headers=headers,
+        files={"file": ("quota.png", payload, "image/png")},
+    )
+    assert response.status_code == 413
+    assert response.json()["detail"]["code"] == "storage_quota_exceeded"
+    assert list(tmp_path.iterdir()) == []
+
+    after = client.get("/api/v1/media/storage", headers=headers)
+    assert after.status_code == 200
+    assert after.json()["used_bytes"] == 0
+
+
+def test_media_storage_usage_is_private_to_owner(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    owner_token = register_and_login(client, "storage-owner@example.com")
+    other_token = register_and_login(client, "storage-other@example.com")
+    headers = {"Authorization": f"Bearer {owner_token}"}
+    payload = b"\\x89PNG\\r\\n\\x1a\\nprivate-storage"
+    uploaded = client.post(
+        "/api/v1/media",
+        headers=headers,
+        files={"file": ("private.png", payload, "image/png")},
+    )
+    assert uploaded.status_code == 201
+
+    own_usage = client.get("/api/v1/media/storage", headers=headers)
+    other_usage = client.get(
+        "/api/v1/media/storage",
+        headers={"Authorization": f"Bearer {other_token}"},
+    )
+    assert own_usage.status_code == 200
+    assert own_usage.json()["used_bytes"] == len(payload)
+    assert other_usage.status_code == 200
+    assert other_usage.json()["used_bytes"] == 0
