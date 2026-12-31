@@ -16,6 +16,11 @@ def test_provider_capabilities_report_registered_engines_not_capacity_targets(cl
     assert payload["capacity"]["primary_target"] == 5
     assert payload["capacity"]["standby_target"] == 7
     assert payload["capacity"]["registered"] == {"primary": 0, "standby": 0}
+    assert payload["runtime_observability"]["health_probe_supported"] is False
+    assert payload["runtime_observability"]["registered_primary"] == 0
+    assert payload["runtime_observability"]["registered_standby"] == 0
+    assert payload["runtime_observability"]["unfilled_primary_slots"] == 5
+    assert payload["runtime_observability"]["unfilled_standby_slots"] == 7
     assert payload["failover"]["connected_to_generation_jobs"] is False
     assert "no real provider adapter" in payload["notice"]
     assert payload["spending_safety"]["paid_providers_enabled"] is False
