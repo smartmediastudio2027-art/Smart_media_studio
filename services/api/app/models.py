@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -77,3 +77,26 @@ class GenerationJob(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+
+class UsageRecord(Base):
+    """Idempotent provider usage and actual-cost ledger; amounts use integer micros."""
+    __tablename__ = "usage_records"
+    __table_args__ = (
+        UniqueConstraint("generation_job_id", name="uq_usage_record_generation_job"),
+        CheckConstraint("cost_microusd >= 0", name="ck_usage_cost_nonnegative"),
+        CheckConstraint("quantity >= 0", name="ck_usage_quantity_nonnegative"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    generation_job_id: Mapped[str] = mapped_column(
+        ForeignKey("generation_jobs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    provider_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    cost_microusd: Mapped[int] = mapped_column(nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), default="USD", nullable=False)
+    quantity: Mapped[int] = mapped_column(default=0, nullable=False)
+    unit: Mapped[str] = mapped_column(String(30), default="request", nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
