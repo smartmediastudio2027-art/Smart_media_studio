@@ -2,6 +2,8 @@ from dataclasses import asdict
 
 from fastapi import APIRouter
 
+from app.config import settings
+
 from app.providers.registry import MAX_PRIMARY_PROVIDERS, MAX_STANDBY_PROVIDERS, provider_registry
 
 router = APIRouter(prefix="/capabilities", tags=["capabilities"])
@@ -47,6 +49,10 @@ def get_provider_capabilities() -> dict:
             "standby_target": MAX_STANDBY_PROVIDERS,
             "registered": provider_registry.counts(),
             "max_concurrent_generation_jobs": 5,
+        },
+        "spending_safety": {
+            "paid_providers_enabled": settings.allow_paid_providers,
+            "default_policy": "paid providers blocked; provider pricing and commercial-use terms must be verified",
         },
         "failover": {
             "implemented_in_code": True,
