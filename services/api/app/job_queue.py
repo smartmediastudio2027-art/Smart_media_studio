@@ -195,6 +195,12 @@ def finish_job(
         return False
 
     if usage_cost_microusd is not None:
+        if usage_cost_microusd < 0 or usage_quantity < 0:
+            db.rollback()
+            raise ValueError("Usage cost and quantity cannot be negative.")
+        if not provider_id or len(provider_id) > 80 or not usage_unit or len(usage_unit) > 30:
+            db.rollback()
+            raise ValueError("Valid provider and usage unit are required for usage accounting.")
         reservation = db.scalar(
             select(BudgetReservation).where(
                 BudgetReservation.generation_job_id == job_id
@@ -223,12 +229,6 @@ def finish_job(
             reservation.status = "settled"
             reservation.settled_at = current
 
-        if usage_cost_microusd < 0 or usage_quantity < 0:
-            db.rollback()
-            raise ValueError("Usage cost and quantity cannot be negative.")
-        if not provider_id or len(provider_id) > 80 or not usage_unit or len(usage_unit) > 30:
-            db.rollback()
-            raise ValueError("Valid provider and usage unit are required for usage accounting.")
         existing = db.scalar(
             select(UsageRecord).where(UsageRecord.generation_job_id == job_id)
         )
