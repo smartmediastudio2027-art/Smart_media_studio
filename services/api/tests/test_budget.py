@@ -65,6 +65,8 @@ def test_reservations_prevent_monthly_budget_overspend(client):
 
     db = TestingSession()
     try:
+        assert claim_next_job(db, "budget-reserve-worker", job_id=job_one) is not None
+        assert claim_next_job(db, "budget-reserve-worker", job_id=job_two) is not None
         reservation = reserve_max_cost(
             db, job_id=job_one, owner_id=owner_id,
             provider_id="paid-test-provider", max_cost_microusd=300_000,
@@ -96,12 +98,12 @@ def test_actual_cost_settles_reservation_atomically_with_usage(client):
     )
     db = TestingSession()
     try:
+        claimed = claim_next_job(db, "budget-test-worker", job_id=job_id)
+        assert claimed is not None
         reserve_max_cost(
             db, job_id=job_id, owner_id=owner_id,
             provider_id="paid-test-provider", max_cost_microusd=400_000,
         )
-        claimed = claim_next_job(db, "budget-test-worker", job_id=job_id)
-        assert claimed is not None
         assert finish_job(
             db, job_id, "budget-test-worker", succeeded=True,
             provider_id="paid-test-provider", provider_job_id="provider-job-1",
@@ -128,12 +130,12 @@ def test_actual_cost_above_reserved_maximum_rolls_back_job_and_ledger(client):
     )
     db = TestingSession()
     try:
+        claimed = claim_next_job(db, "budget-overrun-worker", job_id=job_id)
+        assert claimed is not None
         reserve_max_cost(
             db, job_id=job_id, owner_id=owner_id,
             provider_id="paid-test-provider", max_cost_microusd=200_000,
         )
-        claimed = claim_next_job(db, "budget-overrun-worker", job_id=job_id)
-        assert claimed is not None
         with pytest.raises(ValueError, match="exceeded the reserved maximum"):
             finish_job(
                 db, job_id, "budget-overrun-worker", succeeded=True,
