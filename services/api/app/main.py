@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
-from app.routers import auth, media, projects
+from app.routers import auth, capabilities, media, projects
 
 app = FastAPI(
     title=settings.app_name,
@@ -38,6 +38,7 @@ async def reject_oversized_declared_requests(request: Request, call_next):
 app.include_router(auth.router, prefix=settings.api_prefix)
 app.include_router(projects.router, prefix=settings.api_prefix)
 app.include_router(media.router, prefix=settings.api_prefix)
+app.include_router(capabilities.router, prefix=settings.api_prefix)
 
 
 @app.get("/", tags=["system"])
