@@ -1,11 +1,10 @@
-"""Provider-neutral contracts. This module performs no network calls."""
+"""Provider-neutral contracts. No provider is contacted by importing this module."""
 from dataclasses import dataclass
-from typing import Literal, Protocol, Sequence
-
+from typing import Literal, Protocol
 
 Modality = Literal["text", "image", "audio", "video"]
 GenerationStatus = Literal["queued", "running", "succeeded", "failed"]
-
+ProviderTier = Literal["primary", "standby"]
 
 @dataclass(frozen=True)
 class ProviderDescriptor:
@@ -16,7 +15,7 @@ class ProviderDescriptor:
     pricing_model: str = "unknown"
     commercial_use_verified: bool = False
     enabled: bool = False
-
+    tier: ProviderTier = "primary"
 
 @dataclass(frozen=True)
 class GenerationRequest:
@@ -26,7 +25,6 @@ class GenerationRequest:
     language: str
     output_format: str | None = None
 
-
 @dataclass(frozen=True)
 class GenerationResult:
     provider_id: str
@@ -34,15 +32,16 @@ class GenerationResult:
     status: GenerationStatus
     output_asset_id: str | None = None
 
-
 class GenerationProvider(Protocol):
-    """Adapter contract implemented by a reviewed provider integration."""
-
     @property
     def descriptor(self) -> ProviderDescriptor: ...
-
     async def submit(self, request: GenerationRequest) -> GenerationResult: ...
 
-
 class ProviderNotAvailableError(RuntimeError):
-    """Raised when a requested provider is not configured and enabled."""
+    """No eligible provider is configured and enabled."""
+
+class ProviderUnavailableError(RuntimeError):
+    """A transient provider outage, timeout, overload or rate limit."""
+
+class ProviderRejectedError(RuntimeError):
+    """A permanent request rejection; failover must not mask it."""
