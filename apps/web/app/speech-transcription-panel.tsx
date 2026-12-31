@@ -42,7 +42,9 @@ export default function SpeechTranscriptionPanel({ locale, media }: { locale: Lo
   const [assetId, setAssetId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<SpeechResult | null>(null);\n  const [draft, setDraft] = useState("");\n  const [reviewBusy, setReviewBusy] = useState(false);
+  const [result, setResult] = useState<SpeechResult | null>(null);
+  const [draft, setDraft] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
   const [editedSegments, setEditedSegments] = useState<Array<{ start_seconds: number; end_seconds: number; text: string }>>([]);
 
   async function transcribe() {
@@ -60,7 +62,8 @@ export default function SpeechTranscriptionPanel({ locale, media }: { locale: Lo
         setError(data.detail ?? strings.error);
         return;
       }
-      setResult(data);\n      setDraft(data.normalized_transcript ?? "");
+      setResult(data);
+      setDraft(data.normalized_transcript ?? "");
       setEditedSegments(data.segments ?? []);
     } catch {
       setError(strings.error);
@@ -116,10 +119,15 @@ export default function SpeechTranscriptionPanel({ locale, media }: { locale: Lo
           const millis = totalMs % 1000;
           return [hours, minutes, secs].map((part) => String(part).padStart(2, "0")).join(":") + "," + String(millis).padStart(3, "0");
         };
-        return (index + 1) + "\n" + stamp(segment.start_seconds) + " --> " + stamp(segment.end_seconds) + "\n" + segment.text.trim().replace(/\r?\n/g, " ") + "\n";
+        return (index + 1) + "
+" + stamp(segment.start_seconds) + " --> " + stamp(segment.end_seconds) + "
+" + segment.text.trim().replace(/\r?
+/g, " ") + "
+";
       });
     if (!cues.length) return;
-    const blob = new Blob(["\uFEFF", cues.join("\n")], { type: "application/x-subrip;charset=utf-8" });
+    const blob = new Blob(["\uFEFF", cues.join("
+")], { type: "application/x-subrip;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
