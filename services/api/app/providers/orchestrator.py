@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from app.providers.base import (
     GenerationRequest, GenerationResult, ProviderRejectedError,
-    ProviderUnavailableError,
+    ProviderUnavailableError, ProviderOutcomeUnknownError,
 )
 from app.providers.registry import ProviderRegistry
 
@@ -78,7 +78,12 @@ class GenerationOrchestrator:
                     return result
                 except ProviderRejectedError:
                     raise
-                except (ProviderUnavailableError, TimeoutError, ConnectionError) as exc:
+                except TimeoutError as exc:
+                    self._record_failure(provider_id)
+                    raise ProviderOutcomeUnknownError(
+                        "Provider submission timed out; acceptance is unknown, so automatic failover is unsafe."
+                    ) from exc
+                except (ProviderUnavailableError, ConnectionError) as exc:
                     self._record_failure(provider_id)
                     last_error = exc
             if last_error:
