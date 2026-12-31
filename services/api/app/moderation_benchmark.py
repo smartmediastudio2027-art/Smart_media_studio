@@ -70,14 +70,18 @@ def load_manifest(path: Path, root: Path, *, max_records: int = MAX_RECORDS) -> 
 
 def classify_probabilities(values: Any) -> tuple[str, dict[str, float]]:
     """Validate the model's three-class probability output and map labels."""
-    import numpy as np
-
-    array = np.asarray(values, dtype=np.float64).reshape(-1)
-    if array.shape != (3,) or not np.isfinite(array).all():
-        raise ValueError("Model must return exactly three finite class scores.")
-    if (array < 0).any() or (array > 1).any() or not math.isclose(float(array.sum()), 1.0, abs_tol=0.02):
+    if hasattr(values, "tolist"):
+        values = values.tolist()
+    while isinstance(values, (list, tuple)) and len(values) == 1 and isinstance(values[0], (list, tuple)):
+        values = values[0]
+    if not isinstance(values, (list, tuple)) or len(values) != 3:
+        raise ValueError("Model must return exactly three class scores.")
+    array = [float(value) for value in values]
+    if not all(math.isfinite(value) for value in array):
+        raise ValueError("Model scores must be finite.")
+    if any(value < 0 or value > 1 for value in array) or not math.isclose(sum(array), 1.0, abs_tol=0.02):
         raise ValueError("Model output is not a valid probability distribution.")
-    scores = {label: float(array[index]) for index, label in enumerate(LABELS)}
+    scores = {label: array[index] for index, label in enumerate(LABELS)}
     predicted = "unsafe" if max(scores["NSFL"], scores["NSFW"]) >= scores["SFW"] else "safe"
     return predicted, scores
 
@@ -114,8 +118,10 @@ def _binary_metrics(records: list[dict[str, Any]]) -> dict[str, Any]:
 
 def run_benchmark(model_path: Path, manifest_path: Path, dataset_root: Path) -> dict[str, Any]:
     """Run CPU-only inference and return a report; no network access is used."""
+    if model_path.is_symlink():
+        raise ValueError("Model path must not be a symlink.")
     model = model_path.resolve(strict=True)
-    if not model.is_file() or model.is_symlink() or model.stat().st_size <= 0 or model.stat().st_size > MAX_MODEL_BYTES:
+    if not model.is_file() or model.stat().st_size <= 0 or model.stat().st_size > MAX_MODEL_BYTES:
         raise ValueError("Model must be a regular local file no larger than 100 MiB.")
     rows = load_manifest(manifest_path, dataset_root)
     try:
