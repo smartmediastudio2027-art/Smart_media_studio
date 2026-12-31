@@ -410,7 +410,7 @@ def test_media_upload_enforces_per_user_rate_limit(client, monkeypatch, tmp_path
     response = client.post(
         "/api/v1/media",
         headers={"Authorization": f"Bearer {token}"},
-        files={"file": ("sample.png", b"\\x89PNG\\r\\n\\x1a\\nfake-image-data", "image/png")},
+        files={"file": ("sample.png", b"\x89PNG\r\n\x1a\nfake-image-data", "image/png")},
     )
 
     assert response.status_code == 201
@@ -437,7 +437,7 @@ def test_media_upload_stops_when_rate_limit_is_exceeded(client, monkeypatch, tmp
     response = client.post(
         "/api/v1/media",
         headers={"Authorization": f"Bearer {token}"},
-        files={"file": ("sample.png", b"\\x89PNG\\r\\n\\x1a\\nfake-image-data", "image/png")},
+        files={"file": ("sample.png", b"\x89PNG\r\n\x1a\nfake-image-data", "image/png")},
     )
 
     assert response.status_code == 429
