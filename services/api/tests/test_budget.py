@@ -19,7 +19,7 @@ def _create_job(client, email, key, token=None):
         headers=headers,
         json={
             "project_id": project["id"],
-            "modality": "image",
+            "modality": "text",
             "prompt": "تصویر آزمایشی",
             "language": "fa",
         },
