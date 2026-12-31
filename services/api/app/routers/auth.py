@@ -29,7 +29,6 @@ def register(payload: UserCreate, request: Request, db: Session = Depends(get_db
 def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)) -> TokenResponse:
     email = str(payload.email).strip().lower()
     enforce_rate_limit(request, "login", email, 10, 900)
-    email = str(payload.email).strip().lower()
     user = db.scalar(select(User).where(User.email == email))
     if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="ایمیل یا گذرواژه صحیح نیست.")
