@@ -158,6 +158,7 @@ def finish_job(
     error: str | None = None,
     provider_id: str | None = None,
     provider_job_id: str | None = None,
+    output_asset_id: str | None = None,
     usage_cost_microusd: int | None = None,
     usage_quantity: int = 0,
     usage_unit: str = "request",
@@ -179,6 +180,8 @@ def finish_job(
         values["provider_id"] = provider_id
     if provider_job_id is not None:
         values["provider_job_id"] = provider_job_id
+    if output_asset_id is not None:
+        values["output_asset_id"] = output_asset_id
     result = db.execute(
         update(GenerationJob)
         .where(
