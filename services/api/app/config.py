@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     media_storage_path: str = "./data/media"
     media_max_bytes: int = 52428800
+    media_user_quota_bytes: int = 524288000
     allow_paid_providers: bool = False
     # Optional local Ollama engine. Disabled by default; no model is pulled automatically.
     ollama_enabled: bool = False
