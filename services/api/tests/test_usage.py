@@ -103,3 +103,39 @@ def test_provider_usage_requires_matching_job_owner_and_provider(client):
             )
     finally:
         db.close()
+
+
+def test_usage_summary_is_private_and_reports_actual_recorded_cost(client):
+    owner_token, job_id = _completed_job(
+        client, "usage-summary-owner@example.com", "usage-summary-job-0001"
+    )
+    owner_id = _owner_id(client, "usage-summary-owner@example.com")
+    db = TestingSession()
+    try:
+        assert record_provider_usage(
+            db, job_id=job_id, owner_id=owner_id,
+            provider_id="verified-free-test-provider", cost_microusd=245000,
+            quantity=2, unit="image",
+        )
+    finally:
+        db.close()
+
+    owner_response = client.get(
+        "/api/v1/usage/summary",
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert owner_response.status_code == 200
+    data = owner_response.json()
+    assert data["currency"] == "USD"
+    assert data["total_cost_microusd"] == 245000
+    assert data["record_count"] == 1
+    assert data["providers"][0]["provider_id"] == "verified-free-test-provider"
+
+    other_token = register_and_login(client, "usage-summary-other@example.com")
+    other_response = client.get(
+        "/api/v1/usage/summary",
+        headers={"Authorization": f"Bearer {other_token}"},
+    )
+    assert other_response.status_code == 200
+    assert other_response.json()["total_cost_microusd"] == 0
+    assert other_response.json()["record_count"] == 0
