@@ -161,8 +161,8 @@ def test_job_completion_and_actual_usage_commit_atomically(client):
         headers=headers,
         json={
             "project_id": project["id"],
-            "modality": "image",
-            "prompt": "تصویر آزمایشی",
+            "modality": "text",
+            "prompt": "متن آزمایشی",
             "language": "fa",
         },
     )
@@ -218,7 +218,7 @@ def test_invalid_usage_rolls_back_job_completion(client):
         headers=headers,
         json={
             "project_id": project["id"],
-            "modality": "image",
+            "modality": "text",
             "prompt": "آزمون هزینه نامعتبر",
             "language": "fa",
         },
