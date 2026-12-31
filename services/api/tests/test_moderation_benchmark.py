@@ -117,3 +117,19 @@ def test_sha256_file_is_stable_and_matches_known_digest(tmp_path):
     sample = tmp_path / "model.onnx"
     sample.write_bytes(b"offline-model-fixture")
     assert sha256_file(sample) == hashlib.sha256(b"offline-model-fixture").hexdigest()
+
+
+def test_load_manifest_rejects_duplicate_image_content(tmp_path):
+    root = tmp_path / "dataset"
+    root.mkdir()
+    (root / "first.jpg").write_bytes(b"same-image-content")
+    (root / "copy.jpg").write_bytes(b"same-image-content")
+    manifest = tmp_path / "labels.csv"
+    manifest.write_text(
+        "path,expected,category\\n"
+        "first.jpg,unsafe,policy_prohibited\\n"
+        "copy.jpg,unsafe,policy_prohibited\\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="not an independent benchmark sample"):
+        load_manifest(manifest, root)
