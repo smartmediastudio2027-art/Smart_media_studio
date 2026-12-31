@@ -459,7 +459,7 @@ def test_media_storage_quota_blocks_upload_and_reports_usage(client, monkeypatch
         "usage_percent": 0,
     }
 
-    payload = b"\\x89PNG\\r\\n\\x1a\\nquota-test-payload"
+    payload = b"\x89PNG\r\n\x1a\nquota-test-payload"
     response = client.post(
         "/api/v1/media",
         headers=headers,
@@ -479,7 +479,7 @@ def test_media_storage_usage_is_private_to_owner(client, monkeypatch, tmp_path):
     owner_token = register_and_login(client, "storage-owner@example.com")
     other_token = register_and_login(client, "storage-other@example.com")
     headers = {"Authorization": f"Bearer {owner_token}"}
-    payload = b"\\x89PNG\\r\\n\\x1a\\nprivate-storage"
+    payload = b"\x89PNG\r\n\x1a\nprivate-storage"
     uploaded = client.post(
         "/api/v1/media",
         headers=headers,
