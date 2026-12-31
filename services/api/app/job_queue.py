@@ -187,3 +187,54 @@ def finish_job(
     )
     db.commit()
     return result.rowcount == 1
+
+
+def retry_job(
+    db: Session,
+    job_id: str,
+    worker_id: str,
+    *,
+    max_attempts: int = 3,
+    now: datetime | None = None,
+    error: str = "Provider temporarily unavailable.",
+) -> bool:
+    """Release a live worker lease for a bounded, delayed retry."""
+    if max_attempts < 1:
+        raise ValueError("max_attempts must be positive")
+    current = now or utcnow()
+    attempt = db.scalar(
+        select(GenerationJob.attempts).where(
+            GenerationJob.id == job_id,
+            GenerationJob.status == "running",
+            GenerationJob.claimed_by == worker_id,
+            GenerationJob.lease_expires_at > current,
+        )
+    )
+    if attempt is None:
+        return False
+    if attempt >= max_attempts:
+        values = {
+            "status": "failed", "finished_at": current, "updated_at": current,
+            "claimed_by": None, "claimed_at": None, "lease_expires_at": None,
+            "last_error": error[:2000],
+        }
+    else:
+        delay = {1: 5, 2: 15, 3: 30}.get(attempt, 60)
+        values = {
+            "status": "queued", "next_attempt_at": current + timedelta(seconds=delay),
+            "updated_at": current, "claimed_by": None, "claimed_at": None,
+            "lease_expires_at": None, "last_error": error[:2000],
+        }
+    result = db.execute(
+        update(GenerationJob)
+        .where(
+            GenerationJob.id == job_id,
+            GenerationJob.status == "running",
+            GenerationJob.claimed_by == worker_id,
+            GenerationJob.lease_expires_at > current,
+        )
+        .values(**values)
+        .execution_options(synchronize_session=False)
+    )
+    db.commit()
+    return result.rowcount == 1
