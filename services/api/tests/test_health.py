@@ -229,7 +229,7 @@ def test_provider_registry_requires_unique_enabled_provider():
     with pytest.raises(ValueError):
         registry.register(disabled)
 
-    enabled = FakeProvider(ProviderDescriptor("test", "Test", ("text",), enabled=True))
+    enabled = FakeProvider(ProviderDescriptor("test", "Test", ("text",), pricing_model="free", commercial_use_verified=True, enabled=True))
     registry.register(enabled)
     assert registry.get("test") is enabled
     with pytest.raises(ValueError):
