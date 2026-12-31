@@ -46,7 +46,7 @@ def test_streamed_upload_body_over_limit_is_rejected_without_content_length():
         {"type": "http.request", "body": b"def", "more_body": False},
     ])
     assert sent[0]["status"] == 413
-    assert b"حجم درخواست" in sent[1]["body"]
+    assert "حجم درخواست".encode("utf-8") in sent[1]["body"]
 
 
 def test_streamed_upload_limit_does_not_change_other_routes():
