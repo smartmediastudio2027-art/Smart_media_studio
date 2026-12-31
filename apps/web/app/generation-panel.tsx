@@ -17,12 +17,13 @@ type GenerationJob = {
 };
 
 type ApiError = { detail?: string };
+type EngineSnapshot = { providers: { enabled: boolean; modalities: string[] }[] };
 
 const copy: Record<Locale, {
   title: string; intro: string; project: string; language: string; prompt: string;
   placeholder: string; submit: string; waiting: string; queued: string; running: string;
   succeeded: string; failed: string; download: string; noProjects: string;
-  chooseProject: string; connection: string; localNote: string;
+  chooseProject: string; connection: string; localNote: string; engineMissing: string;
 }> = {
   fa: {
     title: "تولید متن با موتور هوش مصنوعی", intro: "درخواست را ثبت کنید؛ موتور محلیِ فعال‌شده آن را پردازش می‌کند.",
@@ -30,7 +31,7 @@ const copy: Record<Locale, {
     submit: "ثبت درخواست تولید", waiting: "در حال ارسال...", queued: "در صف انتظار", running: "در حال تولید",
     succeeded: "تولید با موفقیت انجام شد", failed: "تولید ناموفق بود", download: "دریافت متن تولیدشده",
     noProjects: "ابتدا یک پروژه بسازید.", chooseProject: "انتخاب پروژه",
-    connection: "ارتباط با سرویس برقرار نشد.", localNote: "این بخش فقط متن تولید می‌کند. اگر موتور محلی نصب یا فعال نباشد، درخواست در صف می‌ماند.",
+    connection: "ارتباط با سرویس برقرار نشد.", engineMissing: "هیچ موتور متنی فعالی تنظیم نشده است؛ تا نصب و فعال‌سازی موتور محلی، امکان ثبت درخواست وجود ندارد.", localNote: "این بخش فقط متن تولید می‌کند. اگر موتور محلی نصب یا فعال نباشد، درخواست در صف می‌ماند.",
   },
   en: {
     title: "AI text generation", intro: "Submit a prompt for the enabled local engine.",
@@ -38,7 +39,7 @@ const copy: Record<Locale, {
     submit: "Submit generation", waiting: "Submitting...", queued: "Queued", running: "Generating",
     succeeded: "Generation completed", failed: "Generation failed", download: "Download generated text",
     noProjects: "Create a project first.", chooseProject: "Choose a project",
-    connection: "Could not connect to the service.", localNote: "Text only. Without an installed and enabled local engine, jobs remain queued.",
+    connection: "Could not connect to the service.", engineMissing: "No text engine is enabled. Install and enable the local engine before submitting a job.", localNote: "Text only. Without an installed and enabled local engine, jobs remain queued.",
   },
   ar: {
     title: "إنشاء النص بالذكاء الاصطناعي", intro: "أرسل الطلب إلى المحرك المحلي المفعّل.",
@@ -46,7 +47,7 @@ const copy: Record<Locale, {
     submit: "إرسال الطلب", waiting: "جارٍ الإرسال...", queued: "في قائمة الانتظار", running: "جارٍ الإنشاء",
     succeeded: "اكتمل الإنشاء", failed: "فشل الإنشاء", download: "تنزيل النص",
     noProjects: "أنشئ مشروعًا أولاً.", chooseProject: "اختر مشروعًا",
-    connection: "تعذر الاتصال بالخدمة.", localNote: "إنشاء النص فقط. إذا لم يكن المحرك المحلي مثبتًا ومفعّلًا فسيبقى الطلب في الانتظار.",
+    connection: "تعذر الاتصال بالخدمة.", engineMissing: "لا يوجد محرك نصي مفعّل. ثبّت المحرك المحلي وفعّله أولاً.", localNote: "إنشاء النص فقط. إذا لم يكن المحرك المحلي مثبتًا ومفعّلًا فسيبقى الطلب في الانتظار.",
   },
   tr: {
     title: "Yapay zekâ metin üretimi", intro: "Etkin yerel motora bir istem gönderin.",
@@ -54,7 +55,7 @@ const copy: Record<Locale, {
     submit: "Üretimi gönder", waiting: "Gönderiliyor...", queued: "Kuyrukta", running: "Üretiliyor",
     succeeded: "Üretim tamamlandı", failed: "Üretim başarısız", download: "Üretilen metni indir",
     noProjects: "Önce bir proje oluşturun.", chooseProject: "Proje seçin",
-    connection: "Hizmete bağlanılamadı.", localNote: "Yalnızca metin. Yerel motor etkin değilse işler kuyrukta kalır.",
+    connection: "Hizmete bağlanılamadı.", engineMissing: "Etkin bir metin motoru yok. Önce yerel motoru kurup etkinleştirin.", localNote: "Yalnızca metin. Yerel motor etkin değilse işler kuyrukta kalır.",
   },
   de: {
     title: "KI-Textgenerierung", intro: "Senden Sie einen Prompt an die aktivierte lokale Engine.",
@@ -62,7 +63,7 @@ const copy: Record<Locale, {
     submit: "Generierung starten", waiting: "Wird gesendet...", queued: "In Warteschlange", running: "Wird erstellt",
     succeeded: "Generierung abgeschlossen", failed: "Generierung fehlgeschlagen", download: "Erzeugten Text herunterladen",
     noProjects: "Erstellen Sie zuerst ein Projekt.", chooseProject: "Projekt auswählen",
-    connection: "Verbindung zum Dienst fehlgeschlagen.", localNote: "Nur Text. Ohne aktivierte lokale Engine bleiben Aufträge in der Warteschlange.",
+    connection: "Verbindung zum Dienst fehlgeschlagen.", engineMissing: "Keine Text-Engine aktiviert. Installieren und aktivieren Sie zuerst die lokale Engine.", localNote: "Nur Text. Ohne aktivierte lokale Engine bleiben Aufträge in der Warteschlange.",
   },
   fr: {
     title: "Génération de texte IA", intro: "Envoyez une consigne au moteur local activé.",
@@ -70,7 +71,7 @@ const copy: Record<Locale, {
     submit: "Lancer la génération", waiting: "Envoi...", queued: "En attente", running: "Génération en cours",
     succeeded: "Génération terminée", failed: "Échec de la génération", download: "Télécharger le texte généré",
     noProjects: "Créez d’abord un projet.", chooseProject: "Choisir un projet",
-    connection: "Connexion au service impossible.", localNote: "Texte uniquement. Sans moteur local activé, les tâches restent en attente.",
+    connection: "Connexion au service impossible.", engineMissing: "Aucun moteur de texte n’est activé. Installez et activez d’abord le moteur local.", localNote: "Texte uniquement. Sans moteur local activé, les tâches restent en attente.",
   },
 };
 
@@ -82,10 +83,31 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
   const [job, setJob] = useState<GenerationJob | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [engineReady, setEngineReady] = useState(false);
+  const [checkingEngine, setCheckingEngine] = useState(true);
 
   useEffect(() => {
     if (!projectId && projects.length) setProjectId(projects[0].id);
   }, [projects, projectId]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/capabilities/providers", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("capabilities");
+        return await response.json() as EngineSnapshot;
+      })
+      .then((snapshot) => {
+        if (active) setEngineReady(snapshot.providers.some((provider) => provider.enabled && provider.modalities.includes("text")));
+      })
+      .catch(() => {
+        if (active) setEngineReady(false);
+      })
+      .finally(() => {
+        if (active) setCheckingEngine(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (!job || job.status === "succeeded" || job.status === "failed") return;
@@ -115,7 +137,7 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!projectId || !prompt.trim() || busy) return;
+    if (!projectId || !prompt.trim() || busy || !engineReady) return;
     setBusy(true);
     setMessage("");
     setJob(null);
@@ -172,10 +194,12 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
       <label>{labels.prompt}
         <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={10000} rows={5} required disabled={busy} placeholder={labels.placeholder} />
       </label>
-      <button type="submit" disabled={busy || !projects.length || !prompt.trim()}>{busy ? labels.waiting : labels.submit}</button>
+      <button type="submit" disabled={busy || checkingEngine || !engineReady || !projects.length || !prompt.trim()}>{busy ? labels.waiting : labels.submit}</button>
     </form>
     {!projects.length && <p className="muted">{labels.noProjects}</p>}
     <p className="generation-note">{labels.localNote}</p>
+    {!checkingEngine && !engineReady && <p className="notice" role="status">{labels.engineMissing}</p>}
+    {checkingEngine && <p className="muted" role="status">{labels.waiting}</p>}
     {message && <p className="notice" role="status">{message}</p>}
     {job && <div className="generation-result" aria-live="polite">
       <strong>{statusLabel}</strong>
