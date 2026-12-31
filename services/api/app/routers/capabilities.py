@@ -71,5 +71,5 @@ def get_provider_capabilities() -> dict:
             "policy": "primary providers first; transient failures move to standby; rejected or unsafe requests are not retried",
             "circuit_breaker": {"failure_threshold": 2, "cooldown_seconds": 60},
         },
-        "notice": ("Provider adapters are connected to the durable worker; language quality still requires benchmark testing." if descriptors else "No real provider adapter is connected or enabled yet."),
+        "notice": ("Provider adapters are connected to the durable worker; language quality still requires benchmark testing." if descriptors else "no real provider adapter is connected or enabled yet."),
     }
