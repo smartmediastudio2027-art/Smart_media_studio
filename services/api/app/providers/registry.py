@@ -1,6 +1,8 @@
-"""In-memory registry for reviewed provider adapters."""
-from app.providers.base import GenerationProvider, ProviderDescriptor
+"""Allowlisted provider registry with explicit primary/standby capacity."""
+from app.providers.base import GenerationProvider, Modality, ProviderDescriptor
 
+MAX_PRIMARY_PROVIDERS = 5
+MAX_STANDBY_PROVIDERS = 7
 
 class ProviderRegistry:
     def __init__(self) -> None:
@@ -12,6 +14,12 @@ class ProviderRegistry:
             raise ValueError("Provider ID must be non-empty and unique.")
         if not descriptor.enabled:
             raise ValueError("A disabled provider cannot be registered for execution.")
+        primary_count = sum(p.descriptor.tier == "primary" for p in self._providers.values())
+        standby_count = len(self._providers) - primary_count
+        if descriptor.tier == "primary" and primary_count >= MAX_PRIMARY_PROVIDERS:
+            raise ValueError("Primary provider capacity (5) is full.")
+        if descriptor.tier == "standby" and standby_count >= MAX_STANDBY_PROVIDERS:
+            raise ValueError("Standby provider capacity (7) is full.")
         self._providers[descriptor.provider_id] = provider
 
     def get(self, provider_id: str) -> GenerationProvider | None:
@@ -20,5 +28,18 @@ class ProviderRegistry:
     def list_descriptors(self) -> list[ProviderDescriptor]:
         return [provider.descriptor for provider in self._providers.values()]
 
+    def candidates(self, modality: Modality, language: str, tier: str) -> list[GenerationProvider]:
+        return [
+            provider for provider in self._providers.values()
+            if provider.descriptor.tier == tier
+            and modality in provider.descriptor.modalities
+            and (not provider.descriptor.supported_languages or language in provider.descriptor.supported_languages)
+        ]
+
+    def counts(self) -> dict[str, int]:
+        return {
+            "primary": sum(p.descriptor.tier == "primary" for p in self._providers.values()),
+            "standby": sum(p.descriptor.tier == "standby" for p in self._providers.values()),
+        }
 
 provider_registry = ProviderRegistry()
