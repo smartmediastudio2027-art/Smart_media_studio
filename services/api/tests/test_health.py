@@ -240,7 +240,8 @@ def test_provider_catalog_does_not_claim_unconfigured_providers(client):
     assert payload["capacity"]["standby_target"] == 7
     assert payload["capacity"]["max_concurrent_generation_jobs"] == 5
     assert payload["capacity"]["registered"] == {"primary": 0, "standby": 0}
-    assert payload["failover"]["enabled_in_orchestrator"] is True
+    assert payload["failover"]["implemented_in_code"] is True
+    assert payload["failover"]["connected_to_generation_jobs"] is False
     assert "no real provider adapter" in payload["notice"]
 
 
