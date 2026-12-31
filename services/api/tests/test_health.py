@@ -279,3 +279,79 @@ def test_video_preview_rejects_non_video_assets(client, monkeypatch, tmp_path):
         headers={"Authorization": f"Bearer {token}"},
     )
     assert response.status_code == 415
+
+
+def test_burn_subtitles_creates_private_mp4_for_owner(client, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    monkeypatch.setattr(
+        "app.routers.media.probe_media",
+        lambda path, modality: SimpleNamespace(duration_seconds=5.0),
+    )
+
+    def fake_render(source, srt_path, output_path, timeout, max_output_bytes):
+        assert "سلام" in srt_path.read_text(encoding="utf-8-sig")
+        output_path.write_bytes(b"rendered-mp4")
+
+    monkeypatch.setattr("app.routers.media.render_subtitles", fake_render)
+    token = register_and_login(client, "burn-owner@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    source_bytes = b"\x00\x00\x00\x18ftypisom" + (b"video-data" * 8)
+    uploaded = client.post(
+        "/api/v1/media",
+        headers=headers,
+        files={"file": ("source.mp4", source_bytes, "video/mp4")},
+    )
+    assert uploaded.status_code == 201
+
+    response = client.post(
+        f"/api/v1/media/{uploaded.json()['id']}/burn-subtitles",
+        headers=headers,
+        json={"cues": [{"start_seconds": 0, "end_seconds": 2, "text": "سلام"}]},
+    )
+    assert response.status_code == 201
+    output = response.json()
+    assert output["filename"] == "source.subtitled.mp4"
+    assert output["mime_type"] == "video/mp4"
+    assert output["size_bytes"] == len(b"rendered-mp4")
+
+    downloaded = client.get(
+        f"/api/v1/media/{output['id']}/download",
+        headers=headers,
+    )
+    assert downloaded.status_code == 200
+    assert downloaded.content == b"rendered-mp4"
+
+    other_token = register_and_login(client, "burn-other@example.com")
+    hidden = client.get(
+        f"/api/v1/media/{output['id']}/download",
+        headers={"Authorization": f"Bearer {other_token}"},
+    )
+    assert hidden.status_code == 404
+
+
+def test_burn_subtitles_rejects_cues_outside_video_duration(client, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    monkeypatch.setattr(
+        "app.routers.media.probe_media",
+        lambda path, modality: SimpleNamespace(duration_seconds=3.0),
+    )
+    token = register_and_login(client, "burn-duration@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    uploaded = client.post(
+        "/api/v1/media",
+        headers=headers,
+        files={"file": ("source.mp4", b"\x00\x00\x00\x18ftypisom" + b"video", "video/mp4")},
+    )
+    assert uploaded.status_code == 201
+
+    response = client.post(
+        f"/api/v1/media/{uploaded.json()['id']}/burn-subtitles",
+        headers=headers,
+        json={"cues": [{"start_seconds": 2, "end_seconds": 4, "text": "too late"}]},
+    )
+    assert response.status_code == 422
+    assert len(list(tmp_path.glob("*.mp4"))) == 1
