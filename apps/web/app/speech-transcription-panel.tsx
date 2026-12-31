@@ -188,7 +188,7 @@ export default function SpeechTranscriptionPanel({ locale, media }: { locale: Lo
         <p className="muted">{strings.cueHelp}</p>
         <ol dir="rtl">
           {editedSegments.map((segment, index) => <li key={index}>
-            <button type="button" className="speech-cue-jump" onClick={() => jumpToCue(segment.start_seconds)}>{strings.jump}: {segment.start_seconds.toFixed(2)}s – {segment.end_seconds.toFixed(2)}s</button>
+            <button type="button" className="speech-cue-jump" disabled={!videoAssetId || previewError} onClick={() => jumpToCue(segment.start_seconds)}>{strings.jump}: {segment.start_seconds.toFixed(2)}s – {segment.end_seconds.toFixed(2)}s</button>
             <label className="speech-edit-label" htmlFor={"speech-segment-" + index}>{strings.cueText} {index + 1}</label>
             <textarea id={"speech-segment-" + index} className="speech-edit-area speech-cue-area" dir="rtl" value={segment.text} onChange={(event) => updateSegment(index, event.target.value)} maxLength={4000} />
           </li>)}
