@@ -41,7 +41,7 @@ def _filter_path(path: Path) -> str:
     return value.replace("\\", r"\\").replace(":", r"\:").replace("'", r"\'").replace(",", r"\,")
 
 
-def render_subtitles(video_path: Path, srt_path: Path, output_path: Path, timeout: int = 600) -> None:
+def render_subtitles(video_path: Path, srt_path: Path, output_path: Path, timeout: int = 600, max_output_bytes: int = 52_428_800) -> None:
     command = [
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
         "-i", str(video_path),
@@ -49,7 +49,7 @@ def render_subtitles(video_path: Path, srt_path: Path, output_path: Path, timeou
         "-map", "0:v:0", "-map", "0:a?",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
         "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
-        "-max_muxing_queue_size", "1024", str(output_path),
+        "-max_muxing_queue_size", "1024", "-fs", str(max_output_bytes), str(output_path),
     ]
     try:
         completed = subprocess.run(command, check=True, capture_output=True, text=True, timeout=timeout)
@@ -58,5 +58,5 @@ def render_subtitles(video_path: Path, srt_path: Path, output_path: Path, timeou
     except subprocess.CalledProcessError as exc:
         detail = (exc.stderr or "")[-1200:]
         raise RuntimeError(detail or "FFmpeg could not render the video.") from exc
-    if not output_path.is_file() or output_path.stat().st_size <= 0:
-        raise RuntimeError("FFmpeg did not create a valid output file.")
+    if not output_path.is_file() or output_path.stat().st_size <= 0 or output_path.stat().st_size >= max_output_bytes:
+        raise RuntimeError("FFmpeg did not create a valid output file within the configured size limit.")
