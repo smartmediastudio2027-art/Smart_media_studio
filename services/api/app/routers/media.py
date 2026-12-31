@@ -77,10 +77,13 @@ def list_media(user: User = Depends(get_current_user), db: Session = Depends(get
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def upload_media(
+    request: Request,
     file: UploadFile = File(...),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
+    # Uploads consume disk and bandwidth; apply a per-user/IP budget before reading the body.
+    enforce_rate_limit(request, "media-upload", user.id, 20, 600)
     mime_type = (file.content_type or "").lower()
     if mime_type not in ALLOWED_TYPES:
         raise HTTPException(status_code=415, detail="نوع فایل پشتیبانی نمی‌شود.")
