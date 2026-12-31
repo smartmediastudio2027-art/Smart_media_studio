@@ -68,6 +68,9 @@ class GenerationJobPublic(BaseModel):
     provider_id: str | None
     provider_job_id: str | None
     last_error: str | None
+    claimed_at: datetime | None
+    lease_expires_at: datetime | None
+    finished_at: datetime | None
     created_at: datetime
     updated_at: datetime
     model_config = ConfigDict(from_attributes=True)
