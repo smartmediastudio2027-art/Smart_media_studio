@@ -1,5 +1,6 @@
 """Bounded-concurrency generation with transient-failure failover."""
 import asyncio
+import inspect
 import time
 from dataclasses import dataclass
 
@@ -59,7 +60,7 @@ class GenerationOrchestrator:
         if circuit.failures >= self.failure_threshold:
             circuit.opened_until = time.monotonic() + self.cooldown_seconds
 
-    async def submit(self, request: GenerationRequest) -> GenerationResult:
+    async def submit(self, request: GenerationRequest, *, reserve_budget=None, release_budget=None) -> GenerationResult:
         async with self._semaphore:
             primary = self._rotated_candidates(request.modality, request.language, "primary")
             standby = self._rotated_candidates(request.modality, request.language, "standby")
@@ -70,13 +71,30 @@ class GenerationOrchestrator:
                 if provider_id in attempted or not self._available(provider_id):
                     continue
                 attempted.add(provider_id)
+                reserved = False
                 try:
+                    if provider.descriptor.pricing_model != "free":
+                        estimator = getattr(provider, "estimate_max_cost_microusd", None)
+                        if estimator is None or reserve_budget is None:
+                            raise ProviderRejectedError("Paid provider has no verified maximum quote or budget gate.")
+                        quote = estimator(request)
+                        if inspect.isawaitable(quote):
+                            quote = await quote
+                        if not isinstance(quote, int) or isinstance(quote, bool) or quote < 0:
+                            raise ProviderRejectedError("Paid provider returned an invalid maximum-cost quote.")
+                        try:
+                            await reserve_budget(provider_id, quote)
+                        except Exception as exc:
+                            raise ProviderRejectedError(f"Budget reservation denied: {exc}") from exc
+                        reserved = True
                     result = await asyncio.wait_for(provider.submit(request), timeout=self.provider_timeout_seconds)
                     if result.status == "failed":
                         raise ProviderUnavailableError("Provider reported a failed generation.")
                     self._record_success(provider_id)
                     return result
                 except ProviderRejectedError:
+                    if reserved and release_budget is not None:
+                        await release_budget(provider_id)
                     raise
                 except TimeoutError as exc:
                     self._record_failure(provider_id)
@@ -84,6 +102,8 @@ class GenerationOrchestrator:
                         "Provider submission timed out; acceptance is unknown, so automatic failover is unsafe."
                     ) from exc
                 except (ProviderUnavailableError, ConnectionError) as exc:
+                    if reserved and release_budget is not None:
+                        await release_budget(provider_id)
                     self._record_failure(provider_id)
                     last_error = exc
             if last_error:
