@@ -7,6 +7,7 @@ import { useLocale } from "../lib/i18n/use-locale";
 import GuidePanel from "./guide-panel";
 import EngineStatusPanel from "./engine-status-panel";
 import BudgetPanel from "./budget-panel";
+import SpeechTranscriptionPanel from "./speech-transcription-panel";
 
 type User = { id: string; email: string; created_at: string };
 type Project = { id: string; name: string; description: string; content_language: Locale; voice_language: Locale; subtitle_language: Locale; created_at: string; updated_at: string };
@@ -249,6 +250,7 @@ export default function StudioClient() {
         <div className="media-meta"><h3>{asset.filename}</h3><p>{asset.mime_type} · {(asset.size_bytes / 1024 / 1024).toFixed(2)} MB</p></div>
         <div className="media-actions"><a href={"/api/media/" + asset.id + "/download"}>{t.download}</a><button className="danger-button" type="button" onClick={() => deleteMedia(asset.id)}>{t.delete}</button></div>
       </article>)}</div> : <p className="empty-state">{t.emptyMedia}</p>}
+      <SpeechTranscriptionPanel locale={locale} media={media} />
       {message && <p className="notice" role="status">{message}</p>}
     </section>}
 
