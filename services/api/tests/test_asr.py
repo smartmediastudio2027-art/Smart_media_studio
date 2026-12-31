@@ -189,3 +189,31 @@ def test_local_transcription_rejects_oversized_json_output(tmp_path, monkeypatch
     monkeypatch.setattr(asr, "_run", fake_run)
     with pytest.raises(asr.ASRError, match="حجم خروجی"):
         asyncio.run(asr.transcribe_persian_audio(source, _settings(model)))
+
+
+
+def test_local_transcription_rejects_segments_beyond_audio_duration(tmp_path, monkeypatch):
+    source = tmp_path / "owned-audio.wav"
+    source.write_bytes(b"fake audio")
+    model = tmp_path / "model.bin"
+    model.write_bytes(b"model")
+    _install_fake_binary(tmp_path, monkeypatch)
+
+    async def fake_run(*args, timeout):
+        if args[0] == "ffprobe":
+            return 0, "8.5", ""
+        if args[0] == "ffmpeg":
+            Path(args[-1]).write_bytes(b"wav")
+            return 0, "", ""
+        output_base = Path(args[args.index("-of") + 1])
+        output_base.with_suffix(".json").write_text(json.dumps({
+            "transcription": [{
+                "timestamps": {"from": "00:00:09,000", "to": "00:00:10,000"},
+                "text": "بیرون از بازه صوت",
+            }]
+        }), encoding="utf-8")
+        return 0, "", ""
+
+    monkeypatch.setattr(asr, "_run", fake_run)
+    with pytest.raises(asr.ASRError, match="گفتار قابل تشخیصی"):
+        asyncio.run(asr.transcribe_persian_audio(source, _settings(model)))
