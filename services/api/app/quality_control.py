@@ -92,6 +92,44 @@ def probe_media(path: Path, modality: str) -> QualityInput:
                         measurement_source="external_probe")
 
 
+
+def verify_media_integrity(path: Path, modality: str, duration: float | None = None) -> dict:
+    """Decode media with FFmpeg so truncated/corrupt streams are not mistaken for healthy files.
+
+    Images are decoded as one frame. Audio/video are decoded for up to ten minutes;
+    longer files explicitly report partial coverage rather than a full-file pass.
+    """
+    if modality not in {"image", "video", "audio"} or not path.is_file():
+        raise ValueError("Unsupported media or missing file.")
+    command = [
+        "ffmpeg", "-hide_banner", "-nostdin", "-v", "error", "-xerror",
+        "-err_detect", "explode", "-max_alloc", "67108864",
+        "-protocol_whitelist", "file,pipe", "-i", str(path),
+    ]
+    sampled_seconds = None
+    if modality == "image":
+        command += ["-map", "0:v:0", "-frames:v", "1"]
+    else:
+        sampled_seconds = min(max(float(duration or 0), 0.1), 600.0)
+        if duration is not None:
+            command += ["-t", f"{sampled_seconds:.3f}"]
+        command += ["-map", "0:v?", "-map", "0:a?"]
+    command += ["-threads", "2", "-f", "null", "-"]
+    _run(command, timeout=120, output_limit=256_000)
+    coverage = 100.0
+    if duration and duration > 0 and sampled_seconds is not None:
+        coverage = min(100.0, sampled_seconds / duration * 100)
+    return {
+        "passed": True,
+        "method": "ffmpeg_full_decode" if coverage >= 100 else "ffmpeg_bounded_decode",
+        "coverage_percent": round(coverage, 2),
+        "sampled_seconds": round(sampled_seconds, 2) if sampled_seconds is not None else None,
+        "limitations": [] if coverage >= 100 else [
+            "Only the first 600 seconds were decoded; the remaining tail was not checked."
+        ],
+    }
+
+
 def analyze_media_signals(path: Path, modality: str, duration: float) -> dict:
     """Analyze at most the first ten minutes for black frames, silence and peak level."""
     sample_seconds = min(max(duration, 0.1), 600.0)
