@@ -88,3 +88,11 @@ def test_ollama_provider_explains_missing_model():
 def test_ollama_provider_only_allows_reviewed_model():
     with pytest.raises(ValueError, match="allowlisted"):
         OllamaTextProvider(model="unreviewed-model")
+
+
+def test_ollama_provider_rejects_non_object_json_response():
+    provider = OllamaTextProvider(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json=["unexpected"])
+    ))
+    with pytest.raises(ProviderRejectedError, match="response shape"):
+        asyncio.run(provider.submit(request()))
