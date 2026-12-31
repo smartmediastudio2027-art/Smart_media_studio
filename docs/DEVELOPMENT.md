@@ -47,7 +47,7 @@ npm run dev
 برای اجرای آزمون‌ها: `cd services/api && pytest`.
 
 ## اتصال رابط وب به API
-- در Docker Compose مقدار داخلی `API_INTERNAL_URL=http://api:8000` به سرویس وب داده می‌شود.
+- در Docker Compose مقدار داخلی `API_INTERNAL_URL=http://api:8000` به سرویس وب داده می‌شود. سرویس Redis نیز برای محدودسازی نرخ ورود و ثبت‌نام استفاده می‌شود و API تا آماده‌شدن Redis و PostgreSQL منتظر می‌ماند.
 - هنگام اجرای جداگانه، در محیط اجرای Next.js مقدار `API_INTERNAL_URL=http://localhost:8000` را تنظیم کنید.
 - مسیرهای مرورگر با `/api/auth/*` و `/api/projects` به API پشتیبان متصل می‌شوند.
 - JWT فقط در کوکی HttpOnly با SameSite=Lax نگهداری می‌شود و در دسترس کد JavaScript صفحه نیست.
