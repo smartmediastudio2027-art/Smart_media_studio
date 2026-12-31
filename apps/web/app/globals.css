@@ -500,3 +500,9 @@ footer{margin-top:38px;padding-top:20px}
 .speech-edit-area:focus{outline:1px solid var(--accent);border-color:var(--accent)}
 .speech-review-button{margin-top:10px;padding:10px 14px;border:1px solid rgba(156,196,255,.3);border-radius:10px;background:var(--surface-2);color:var(--text);font:inherit;font-size:12px;cursor:pointer}
 .speech-review-button:disabled{opacity:.5;cursor:not-allowed}
+
+
+.speech-cue-area{min-height:72px;font-size:13px;line-height:1.9}
+.speech-segments li{padding:12px;gap:8px}
+.speech-segments .speech-segment-time{display:block;margin-bottom:3px;font-variant-numeric:tabular-nums}
+.speech-segments .speech-review-button{width:100%;min-height:44px;font-weight:700}
