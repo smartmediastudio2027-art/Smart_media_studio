@@ -1,5 +1,9 @@
 from datetime import datetime
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+SupportedLanguage = Literal["fa", "en", "ar", "tr", "de", "fr"]
 
 
 class UserCreate(BaseModel):
@@ -28,12 +32,18 @@ class TokenResponse(BaseModel):
 class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=5000)
+    content_language: SupportedLanguage = "fa"
+    voice_language: SupportedLanguage = "fa"
+    subtitle_language: SupportedLanguage = "fa"
 
 
 class ProjectPublic(BaseModel):
     id: str
     name: str
     description: str
+    content_language: SupportedLanguage
+    voice_language: SupportedLanguage
+    subtitle_language: SupportedLanguage
     created_at: datetime
     updated_at: datetime
     model_config = ConfigDict(from_attributes=True)
