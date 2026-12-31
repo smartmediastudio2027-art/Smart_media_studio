@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -95,8 +95,8 @@ class UsageRecord(Base):
     )
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
     provider_id: Mapped[str] = mapped_column(String(80), nullable=False)
-    cost_microusd: Mapped[int] = mapped_column(nullable=False)
+    cost_microusd: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), default="USD", nullable=False)
-    quantity: Mapped[int] = mapped_column(default=0, nullable=False)
+    quantity: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     unit: Mapped[str] = mapped_column(String(30), default="request", nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
