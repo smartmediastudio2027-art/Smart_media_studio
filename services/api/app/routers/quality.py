@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -8,6 +8,7 @@ from app.config import settings
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import GenerationJob, MediaAsset, User
+from app.rate_limit import enforce_rate_limit
 from app.quality_control import (
     QualityInput, analyze_media_signals, evaluate_quality, probe_media, verify_media_integrity,
 )
@@ -36,6 +37,7 @@ def quality_preflight(
 @router.post("/assets/{asset_id}")
 def quality_check_asset(
     asset_id: str,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -44,6 +46,7 @@ def quality_check_asset(
     ))
     if asset is None:
         raise HTTPException(status_code=404, detail="فایل پیدا نشد.")
+    enforce_rate_limit(request, "media-health-check", user.id, 5, 600)
     if asset.mime_type.startswith("image/"):
         modality = "image"
     elif asset.mime_type.startswith("video/"):
