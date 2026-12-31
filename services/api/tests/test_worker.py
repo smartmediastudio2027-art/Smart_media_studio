@@ -289,3 +289,66 @@ def test_media_cleanup_dry_run_and_minimum_grace_period(client, tmp_path):
             cleanup_media_storage(db, tmp_path, grace_period_seconds=60)
     finally:
         db.close()
+
+
+
+def test_worker_rejects_persian_text_without_persian_script_before_delivery(client, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from app import worker
+    from app.models import GenerationJob
+    from app.providers.base import GenerationResult, ProviderDescriptor
+    from app.providers.registry import ProviderRegistry
+    from conftest import TestingSession
+
+    token = register_and_login(client, "worker-qc-reject@example.com")
+    headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": "worker-qc-reject-0001"}
+    project = client.post("/api/v1/projects", headers=headers, json={"name": "کنترل کیفیت"}).json()
+    response = client.post("/api/v1/generation-jobs", headers=headers, json={
+        "project_id": project["id"], "modality": "text",
+        "prompt": "متن فارسی تولید کن", "language": "fa",
+    })
+    assert response.status_code == 202
+    job_id = response.json()["id"]
+
+    class FakeProvider:
+        descriptor = ProviderDescriptor(
+            provider_id="test-local-text", display_name="Test local text",
+            modalities=("text",), supported_languages=("fa",), pricing_model="free",
+            commercial_use_verified=True, enabled=True, tier="primary",
+        )
+
+    class FakeOrchestrator:
+        async def submit(self, request, **kwargs):
+            return GenerationResult(
+                provider_id="test-local-text", provider_job_id="qc-reject-1",
+                status="succeeded", output_text="This output is English only.",
+                cost_microusd=0, usage_quantity=5, usage_unit="tokens",
+            )
+
+    registry = ProviderRegistry()
+    registry.register(FakeProvider())
+    monkeypatch.setattr(worker, "provider_registry", registry)
+    monkeypatch.setattr(worker, "orchestrator", FakeOrchestrator())
+    monkeypatch.setattr(worker, "SessionLocal", TestingSession)
+    monkeypatch.setattr(worker.settings, "media_storage_path", str(tmp_path))
+
+    assert asyncio.run(worker.process_one_job()) is True
+    db = TestingSession()
+    try:
+        job = db.get(GenerationJob, job_id)
+        assert job.status == "failed"
+        assert job.output_asset_id is None
+        assert "persian_script" in job.last_error
+        assert list(tmp_path.iterdir()) == []
+    finally:
+        db.close()
+
+
+def test_generated_text_quality_gate_rejects_empty_controls_and_non_persian_fa():
+    from app.quality_control import validate_generated_text
+
+    assert validate_generated_text("", "fa")["passed"] is False
+    assert validate_generated_text("English only", "fa")["passed"] is False
+    assert validate_generated_text("متن فارسی\\x00ناامن", "fa")["passed"] is False
+    assert validate_generated_text("سلام، متن فارسی", "fa")["passed"] is True
+    assert validate_generated_text("Hello world", "en")["passed"] is True
