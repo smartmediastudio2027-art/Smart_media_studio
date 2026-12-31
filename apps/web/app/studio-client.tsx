@@ -5,6 +5,7 @@ import { DEFAULT_LOCALE, getLocaleDirection, isLocale, LOCALES, type Locale } fr
 import { getMessages } from "../lib/i18n/messages";
 import { useLocale } from "../lib/i18n/use-locale";
 import GuidePanel from "./guide-panel";
+import EngineStatusPanel from "./engine-status-panel";
 
 type User = { id: string; email: string; created_at: string };
 type Project = { id: string; name: string; description: string; content_language: Locale; voice_language: Locale; subtitle_language: Locale; created_at: string; updated_at: string };
@@ -182,6 +183,7 @@ export default function StudioClient() {
     </header>
 
     <GuidePanel locale={locale} isAuthenticated={Boolean(user)} />
+    <EngineStatusPanel locale={locale} />
 
     {!user ? <section className="auth-panel" data-guide="auth-panel">
       <p className="eyebrow">{t.secureWorkspace}</p>
