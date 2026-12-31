@@ -12,6 +12,7 @@ import uuid
 from sqlalchemy import select
 
 from app.db import SessionLocal
+from app.budget import release_reservation, reserve_max_cost
 from app.job_queue import claim_next_job, finish_job, recover_expired_jobs, renew_lease, retry_job
 from app.models import GenerationJob
 from app.providers.base import (
@@ -87,6 +88,7 @@ async def process_one_job() -> bool:
         if job is None:
             return False
         job_id = job.id
+        job_owner_id = job.owner_id
         request = GenerationRequest(
             project_id=job.project_id,
             modality=job.modality,
@@ -99,7 +101,31 @@ async def process_one_job() -> bool:
     lease_lost = asyncio.Event()
     heartbeat_task = asyncio.create_task(_lease_heartbeat(job_id, heartbeat_stop, lease_lost))
     try:
-        result = await orchestrator.submit(request)
+        def _reserve(provider_id: str, maximum: int) -> None:
+            with SessionLocal() as budget_db:
+                reserve_max_cost(
+                    budget_db,
+                    job_id=job_id,
+                    owner_id=job_owner_id,
+                    provider_id=provider_id,
+                    max_cost_microusd=maximum,
+                )
+
+        def _release(provider_id: str) -> None:
+            with SessionLocal() as budget_db:
+                release_reservation(budget_db, job_id=job_id, owner_id=job_owner_id)
+
+        async def reserve_callback(provider_id: str, maximum: int) -> None:
+            await asyncio.to_thread(_reserve, provider_id, maximum)
+
+        async def release_callback(provider_id: str) -> None:
+            await asyncio.to_thread(_release, provider_id)
+
+        result = await orchestrator.submit(
+            request,
+            reserve_budget=reserve_callback,
+            release_budget=release_callback,
+        )
     except ProviderOutcomeUnknownError as exc:
         # A provider may have accepted the request. Never retry or fail over
         # automatically because that could create duplicate paid work.
