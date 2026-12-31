@@ -29,11 +29,11 @@ def test_caller_cancellation_does_not_start_standby_provider():
         started = asyncio.Event()
         registry = ProviderRegistry()
         primary = CancellableProvider(
-            ProviderDescriptor("cancel-primary", "Cancellable primary", ("video",), enabled=True),
+            ProviderDescriptor("cancel-primary", "Cancellable primary", ("video",), pricing_model="free", commercial_use_verified=True, enabled=True),
             started,
         )
         standby = FakeProvider(
-            ProviderDescriptor("cancel-standby", "Standby", ("video",), enabled=True, tier="standby")
+            ProviderDescriptor("cancel-standby", "Standby", ("video",), pricing_model="free", commercial_use_verified=True, enabled=True, tier="standby")
         )
         registry.register(primary)
         registry.register(standby)
