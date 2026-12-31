@@ -21,6 +21,20 @@ ALLOWED_TYPES = {
 CHUNK_SIZE = 1024 * 1024
 
 
+def valid_signature(mime_type: str, header: bytes) -> bool:
+    signatures = {
+        "image/jpeg": lambda data: data.startswith(b"\xff\xd8\xff"),
+        "image/png": lambda data: data.startswith(b"\x89PNG\r\n\x1a\n"),
+        "image/webp": lambda data: data.startswith(b"RIFF") and data[8:12] == b"WEBP",
+        "video/mp4": lambda data: len(data) >= 8 and data[4:8] == b"ftyp",
+        "video/webm": lambda data: data.startswith(b"\x1a\x45\xdf\xa3"),
+        "audio/mpeg": lambda data: data.startswith(b"ID3") or (len(data) > 1 and data[0] == 0xff and data[1] & 0xe0 == 0xe0),
+        "audio/wav": lambda data: data.startswith(b"RIFF") and data[8:12] == b"WAVE",
+        "audio/ogg": lambda data: data.startswith(b"OggS"),
+    }
+    return signatures[mime_type](header)
+
+
 def media_directory() -> Path:
     directory = Path(settings.media_storage_path).resolve()
     directory.mkdir(parents=True, exist_ok=True)
@@ -63,6 +77,13 @@ async def upload_media(
 
     try:
         with target.open("xb") as destination:
+            first_chunk = await file.read(CHUNK_SIZE)
+            if not first_chunk or not valid_signature(mime_type, first_chunk[:16]):
+                raise HTTPException(status_code=415, detail="محتوای فایل با نوع اعلام‌شده مطابقت ندارد.")
+            size += len(first_chunk)
+            if size > settings.media_max_bytes:
+                raise HTTPException(status_code=413, detail="حجم فایل از سقف مجاز بیشتر است.")
+            destination.write(first_chunk)
             while chunk := await file.read(CHUNK_SIZE):
                 size += len(chunk)
                 if size > settings.media_max_bytes:
