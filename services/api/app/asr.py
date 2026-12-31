@@ -144,9 +144,10 @@ async def transcribe_persian_audio(source: Path, settings) -> dict[str, Any]:
         except (OSError, json.JSONDecodeError) as exc:
             raise ASRError("خروجی موتور تشخیص گفتار معتبر نیست.") from exc
         transcript, segments = parse_whisper_json(payload)
+        parsed_segment_count = len(segments)
         segments = [segment for segment in segments if segment["end_seconds"] <= duration + 0.25]
-        if not segments and transcript:
-            transcript = transcript[:30000]
+        if parsed_segment_count and len(segments) != parsed_segment_count:
+            transcript = " ".join(segment["text"] for segment in segments).strip()
         if not transcript:
             raise ASRError("گفتار قابل تشخیصی در فایل پیدا نشد.")
         return {
