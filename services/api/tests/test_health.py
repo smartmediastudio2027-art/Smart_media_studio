@@ -282,6 +282,7 @@ def test_video_preview_rejects_non_video_assets(client, monkeypatch, tmp_path):
 
 
 def test_burn_subtitles_creates_private_mp4_for_owner(client, monkeypatch, tmp_path):
+    monkeypatch.setattr("app.routers.media.enforce_rate_limit", lambda *args, **kwargs: None)
     from types import SimpleNamespace
 
     monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
@@ -332,6 +333,7 @@ def test_burn_subtitles_creates_private_mp4_for_owner(client, monkeypatch, tmp_p
 
 
 def test_burn_subtitles_rejects_cues_outside_video_duration(client, monkeypatch, tmp_path):
+    monkeypatch.setattr("app.routers.media.enforce_rate_limit", lambda *args, **kwargs: None)
     from types import SimpleNamespace
 
     monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
@@ -358,6 +360,7 @@ def test_burn_subtitles_rejects_cues_outside_video_duration(client, monkeypatch,
 
 
 def test_burn_subtitles_rejects_malformed_rendered_output(client, monkeypatch, tmp_path):
+    monkeypatch.setattr("app.routers.media.enforce_rate_limit", lambda *args, **kwargs: None)
     from types import SimpleNamespace
 
     monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
