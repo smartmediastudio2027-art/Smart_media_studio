@@ -51,10 +51,27 @@ def get_language_capabilities() -> dict:
 
 @router.get("/providers")
 def get_provider_capabilities() -> dict:
-    descriptors = [asdict(item) for item in provider_registry.list_descriptors()]
+    registered = provider_registry.list_descriptors()
+    descriptors = [
+        {
+            **asdict(item),
+            "registration_status": "registered_enabled",
+            "runtime_health": "not_probed",
+        }
+        for item in registered
+    ]
+    counts = provider_registry.counts()
     return {
         "providers": descriptors,
         "registered_count": len(descriptors),
+        "runtime_observability": {
+            "health_probe_supported": False,
+            "health_probe_note": "Provider adapters do not yet expose a common non-billable health-check contract; no live provider requests are made by this endpoint.",
+            "registered_primary": counts["primary"],
+            "registered_standby": counts["standby"],
+            "unfilled_primary_slots": max(0, MAX_PRIMARY_PROVIDERS - counts["primary"]),
+            "unfilled_standby_slots": max(0, MAX_STANDBY_PROVIDERS - counts["standby"]),
+        },
         "capacity": {
             "primary_target": MAX_PRIMARY_PROVIDERS,
             "standby_target": MAX_STANDBY_PROVIDERS,
