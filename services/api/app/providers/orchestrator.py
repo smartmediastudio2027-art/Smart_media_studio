@@ -88,6 +88,12 @@ class GenerationOrchestrator:
                             raise ProviderRejectedError(f"Budget reservation denied: {exc}") from exc
                         reserved = True
                     result = await asyncio.wait_for(provider.submit(request), timeout=self.provider_timeout_seconds)
+                    if result.provider_id != provider_id:
+                        raise ProviderRejectedError("Provider result identity does not match the selected provider.")
+                    if provider.descriptor.pricing_model != "free" and result.cost_microusd is None:
+                        raise ProviderOutcomeUnknownError(
+                            "Paid provider completed without reporting actual cost; reservation retained for reconciliation."
+                        )
                     if result.status == "failed":
                         raise ProviderUnavailableError("Provider reported a failed generation.")
                     self._record_success(provider_id)
