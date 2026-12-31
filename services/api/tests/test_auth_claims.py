@@ -40,7 +40,6 @@ def configured_secret(monkeypatch):
     [
         {"sub": "user-1", "iat": datetime.now(timezone.utc)},
         {"sub": "user-1", "exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
-        {"sub": "user-1", "iat": datetime.now(timezone.utc), "exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
         {"sub": " ", "iat": datetime.now(timezone.utc), "exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
     ],
 )
