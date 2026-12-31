@@ -31,6 +31,9 @@ class GenerationResult:
     provider_job_id: str
     status: GenerationStatus
     output_asset_id: str | None = None
+    cost_microusd: int | None = None
+    usage_quantity: int = 0
+    usage_unit: str = "request"
 
 class GenerationProvider(Protocol):
     @property
