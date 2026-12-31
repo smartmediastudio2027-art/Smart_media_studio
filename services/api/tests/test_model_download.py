@@ -44,7 +44,7 @@ def test_download_model_verifies_checksum_and_installs_atomically(monkeypatch, t
 
 def test_download_model_rejects_corrupt_payload_and_removes_partial_file(monkeypatch, tmp_path):
     configure_small_model(monkeypatch, b"expected")
-    monkeypatch.setattr(model_download, "urlopen", lambda *args, **kwargs: FakeResponse(b"corrupt"))
+    monkeypatch.setattr(model_download, "urlopen", lambda *args, **kwargs: FakeResponse(b"corrupt!"))
     destination = tmp_path / "model.bin"
 
     with pytest.raises(ValueError, match="checksum"):
