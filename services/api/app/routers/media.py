@@ -131,6 +131,30 @@ def download_media(
     )
 
 
+@router.get("/{asset_id}/preview")
+def preview_media(
+    asset_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> FileResponse:
+    """Serve an owner-scoped media asset inline for the authenticated studio preview."""
+    asset = db.scalar(select(MediaAsset).where(MediaAsset.id == asset_id, MediaAsset.owner_id == user.id))
+    if asset is None:
+        raise HTTPException(status_code=404, detail="فایل پیدا نشد.")
+    if not asset.mime_type.startswith("video/"):
+        raise HTTPException(status_code=415, detail="پیش‌نمایش فقط برای فایل ویدئویی فعال است.")
+    path = media_directory() / asset.stored_filename
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="محتوای فایل در دسترس نیست.")
+    return FileResponse(
+        path,
+        media_type=asset.mime_type,
+        filename=asset.original_filename,
+        content_disposition_type="inline",
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
 @router.delete("/{asset_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_media(
     asset_id: str,
