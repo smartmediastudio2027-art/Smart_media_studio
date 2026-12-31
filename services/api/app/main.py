@@ -1,5 +1,6 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.routers import auth, media, projects
@@ -18,6 +19,22 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Content-Type", "Authorization", "X-Request-ID"],
 )
+
+
+@app.middleware("http")
+async def reject_oversized_declared_requests(request: Request, call_next):
+    # Allow 1 MiB for multipart boundaries and headers around a 50 MiB media file.
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            declared_size = int(content_length)
+        except ValueError:
+            return JSONResponse(status_code=400, content={"detail": "طول درخواست نامعتبر است."})
+        if declared_size < 0 or declared_size > settings.media_max_bytes + 1024 * 1024:
+            return JSONResponse(status_code=413, content={"detail": "حجم درخواست از سقف مجاز بیشتر است."})
+    return await call_next(request)
+
+
 app.include_router(auth.router, prefix=settings.api_prefix)
 app.include_router(projects.router, prefix=settings.api_prefix)
 app.include_router(media.router, prefix=settings.api_prefix)
