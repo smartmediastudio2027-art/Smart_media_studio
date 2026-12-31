@@ -386,3 +386,35 @@ def test_orchestrator_does_not_fail_over_when_timeout_outcome_is_unknown_and_rec
     assert primary.calls == 1
     assert standby.calls == 0
     assert [event["event_type"] for event in captured] == ["attempt_started", "outcome_unknown"]
+
+
+def test_provider_failed_status_records_transient_failure_and_uses_standby():
+    primary = FakeProvider(ProviderDescriptor(
+        "reported-failure-primary", "Primary", ("video",),
+        pricing_model="free", commercial_use_verified=True, enabled=True,
+    ))
+    standby = FakeProvider(ProviderDescriptor(
+        "reported-failure-standby", "Standby", ("video",),
+        pricing_model="free", commercial_use_verified=True, enabled=True, tier="standby",
+    ))
+
+    async def fail_with_result(request):
+        primary.calls += 1
+        return GenerationResult("reported-failure-primary", "failed-job", "failed")
+
+    primary.submit = fail_with_result
+    registry = ProviderRegistry()
+    registry.register(primary)
+    registry.register(standby)
+    captured = []
+    async def collect(event):
+        captured.append(event)
+
+    result = asyncio.run(GenerationOrchestrator(registry).submit(
+        GenerationRequest("project-1", "video", "test", "fa"),
+        event_callback=collect,
+    ))
+    assert result.provider_id == "reported-failure-standby"
+    assert [event["event_type"] for event in captured] == [
+        "attempt_started", "transient_failure", "attempt_started", "succeeded",
+    ]
