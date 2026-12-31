@@ -355,3 +355,38 @@ def test_burn_subtitles_rejects_cues_outside_video_duration(client, monkeypatch,
     )
     assert response.status_code == 422
     assert len(list(tmp_path.iterdir())) == 1  # Only the original uploaded asset remains.
+
+
+def test_burn_subtitles_rejects_malformed_rendered_output(client, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    probe_calls = 0
+
+    def fake_probe(path, modality):
+        nonlocal probe_calls
+        probe_calls += 1
+        return SimpleNamespace(duration_seconds=5.0 if probe_calls == 1 else 1.0)
+
+    def fake_render(source, srt_path, output_path, timeout, max_output_bytes):
+        output_path.write_bytes(b"not-a-valid-video")
+
+    monkeypatch.setattr("app.routers.media.probe_media", fake_probe)
+    monkeypatch.setattr("app.routers.media.render_subtitles", fake_render)
+    token = register_and_login(client, "burn-invalid-output@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    uploaded = client.post(
+        "/api/v1/media",
+        headers=headers,
+        files={"file": ("source.mp4", b"\x00\x00\x00\x18ftypisom" + b"video", "video/mp4")},
+    )
+    assert uploaded.status_code == 201
+
+    response = client.post(
+        f"/api/v1/media/{uploaded.json()['id']}/burn-subtitles",
+        headers=headers,
+        json={"cues": [{"start_seconds": 0, "end_seconds": 2, "text": "سلام"}]},
+    )
+    assert response.status_code == 422
+    assert probe_calls == 2
+    assert len(list(tmp_path.iterdir())) == 1  # The failed render was removed.
