@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app import content_safety
 from app.config import settings
 from app.db import get_db
 from app.dependencies import get_current_user
@@ -205,6 +206,13 @@ async def burn_subtitles(
 ) -> dict:
     """Render edited Persian subtitle cues into a private MP4 using local FFmpeg."""
     enforce_rate_limit(request, "subtitle-render", user.id, 3, 600)
+    # Subtitle burn-in creates a new video file. Do not let this editing path
+    # bypass the same fail-closed media gate used by generation jobs.
+    if not content_safety.NON_TEXT_MODERATION_READY:
+        raise HTTPException(
+            status_code=503,
+            detail="پردازش و خروجی ویدئویی تا آماده‌شدن کنترل ایمنی رسانه غیرفعال است.",
+        )
     asset = db.scalar(select(MediaAsset).where(
         MediaAsset.id == asset_id, MediaAsset.owner_id == user.id
     ))
