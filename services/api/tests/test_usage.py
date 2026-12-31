@@ -1,5 +1,6 @@
 import pytest
 
+from app.budget import reserve_max_cost, set_monthly_budget
 from app.job_queue import claim_next_job, finish_job
 from app.models import UsageRecord
 from app.usage import record_provider_usage
@@ -20,8 +21,13 @@ def _completed_job(client, email, key):
     assert response.status_code == 202
     db = TestingSession()
     try:
+        set_monthly_budget(db, _owner_id(email), 5_000_000)
         claimed = claim_next_job(db, "usage-test-worker")
         assert claimed is not None
+        reserve_max_cost(
+            db, job_id=claimed.id, owner_id=_owner_id(email),
+            provider_id="verified-free-test-provider", max_cost_microusd=1_000_000,
+        )
         assert finish_job(
             db, claimed.id, "usage-test-worker", succeeded=True,
             provider_id="verified-free-test-provider",
@@ -167,6 +173,11 @@ def test_job_completion_and_actual_usage_commit_atomically(client):
     try:
         claimed = claim_next_job(db, "usage-atomic-worker")
         assert claimed is not None and claimed.id == job_id
+        set_monthly_budget(db, claimed.owner_id, 500_000)
+        reserve_max_cost(
+            db, job_id=job_id, owner_id=claimed.owner_id,
+            provider_id="verified-free-test-provider", max_cost_microusd=100_000,
+        )
         assert finish_job(
             db,
             job_id,
