@@ -18,14 +18,16 @@ type GenerationJob = {
 
 type ApiError = { detail?: string };
 type EngineSnapshot = { providers: { enabled: boolean; modalities: string[] }[] };
+type QueueSummary = { total: number; by_status: { queued: number; running: number; succeeded: number; failed: number } };
 
 const copy: Record<Locale, {
   title: string; intro: string; project: string; language: string; prompt: string;
   placeholder: string; submit: string; waiting: string; queued: string; running: string;
   succeeded: string; failed: string; download: string; noProjects: string;
   chooseProject: string; connection: string; localNote: string; engineMissing: string;
+  queueTitle: string; queueTotal: string; queueQueued: string; queueRunning: string; queueSucceeded: string; queueFailed: string;
 }> = {
-  fa: {
+  fa: { queueTitle:"وضعیت صف تولید",queueTotal:"کل درخواست‌ها",queueQueued:"در انتظار",queueRunning:"در حال اجرا",queueSucceeded:"موفق",queueFailed:"ناموفق",
     title: "تولید متن با موتور هوش مصنوعی", intro: "درخواست را ثبت کنید؛ موتور محلیِ فعال‌شده آن را پردازش می‌کند.",
     project: "پروژه", language: "زبان خروجی", prompt: "دستور تولید", placeholder: "مثلاً یک سناریوی ویدئویی کوتاه و دقیق به فارسی بنویس...",
     submit: "ثبت درخواست تولید", waiting: "در حال ارسال...", queued: "در صف انتظار", running: "در حال تولید",
@@ -33,7 +35,7 @@ const copy: Record<Locale, {
     noProjects: "ابتدا یک پروژه بسازید.", chooseProject: "انتخاب پروژه",
     connection: "ارتباط با سرویس برقرار نشد.", engineMissing: "هیچ موتور متنی فعالی تنظیم نشده است؛ تا نصب و فعال‌سازی موتور محلی، امکان ثبت درخواست وجود ندارد.", localNote: "این بخش فقط متن تولید می‌کند. اگر موتور محلی نصب یا فعال نباشد، درخواست در صف می‌ماند.",
   },
-  en: {
+  en: { queueTitle:"Generation queue",queueTotal:"Total jobs",queueQueued:"Queued",queueRunning:"Running",queueSucceeded:"Succeeded",queueFailed:"Failed",
     title: "AI text generation", intro: "Submit a prompt for the enabled local engine.",
     project: "Project", language: "Output language", prompt: "Generation prompt", placeholder: "Write a concise video script about...",
     submit: "Submit generation", waiting: "Submitting...", queued: "Queued", running: "Generating",
@@ -41,7 +43,7 @@ const copy: Record<Locale, {
     noProjects: "Create a project first.", chooseProject: "Choose a project",
     connection: "Could not connect to the service.", engineMissing: "No text engine is enabled. Install and enable the local engine before submitting a job.", localNote: "Text only. Without an installed and enabled local engine, jobs remain queued.",
   },
-  ar: {
+  ar: { queueTitle:"قائمة مهام التوليد",queueTotal:"إجمالي الطلبات",queueQueued:"قيد الانتظار",queueRunning:"قيد التنفيذ",queueSucceeded:"ناجح",queueFailed:"فشل",
     title: "إنشاء النص بالذكاء الاصطناعي", intro: "أرسل الطلب إلى المحرك المحلي المفعّل.",
     project: "المشروع", language: "لغة الإخراج", prompt: "طلب الإنشاء", placeholder: "اكتب سيناريو فيديو قصيرًا...",
     submit: "إرسال الطلب", waiting: "جارٍ الإرسال...", queued: "في قائمة الانتظار", running: "جارٍ الإنشاء",
@@ -49,7 +51,7 @@ const copy: Record<Locale, {
     noProjects: "أنشئ مشروعًا أولاً.", chooseProject: "اختر مشروعًا",
     connection: "تعذر الاتصال بالخدمة.", engineMissing: "لا يوجد محرك نصي مفعّل. ثبّت المحرك المحلي وفعّله أولاً.", localNote: "إنشاء النص فقط. إذا لم يكن المحرك المحلي مثبتًا ومفعّلًا فسيبقى الطلب في الانتظار.",
   },
-  tr: {
+  tr: { queueTitle:"Üretim kuyruğu",queueTotal:"Toplam iş",queueQueued:"Sırada",queueRunning:"Çalışıyor",queueSucceeded:"Başarılı",queueFailed:"Başarısız",
     title: "Yapay zekâ metin üretimi", intro: "Etkin yerel motora bir istem gönderin.",
     project: "Proje", language: "Çıktı dili", prompt: "Üretim istemi", placeholder: "Kısa bir video senaryosu yaz...",
     submit: "Üretimi gönder", waiting: "Gönderiliyor...", queued: "Kuyrukta", running: "Üretiliyor",
@@ -57,7 +59,7 @@ const copy: Record<Locale, {
     noProjects: "Önce bir proje oluşturun.", chooseProject: "Proje seçin",
     connection: "Hizmete bağlanılamadı.", engineMissing: "Etkin bir metin motoru yok. Önce yerel motoru kurup etkinleştirin.", localNote: "Yalnızca metin. Yerel motor etkin değilse işler kuyrukta kalır.",
   },
-  de: {
+  de: { queueTitle:"Generierungswarteschlange",queueTotal:"Aufträge gesamt",queueQueued:"Wartend",queueRunning:"In Bearbeitung",queueSucceeded:"Erfolgreich",queueFailed:"Fehlgeschlagen",
     title: "KI-Textgenerierung", intro: "Senden Sie einen Prompt an die aktivierte lokale Engine.",
     project: "Projekt", language: "Ausgabesprache", prompt: "Generierungs-Prompt", placeholder: "Schreibe ein kurzes Videoskript über...",
     submit: "Generierung starten", waiting: "Wird gesendet...", queued: "In Warteschlange", running: "Wird erstellt",
@@ -65,7 +67,7 @@ const copy: Record<Locale, {
     noProjects: "Erstellen Sie zuerst ein Projekt.", chooseProject: "Projekt auswählen",
     connection: "Verbindung zum Dienst fehlgeschlagen.", engineMissing: "Keine Text-Engine aktiviert. Installieren und aktivieren Sie zuerst die lokale Engine.", localNote: "Nur Text. Ohne aktivierte lokale Engine bleiben Aufträge in der Warteschlange.",
   },
-  fr: {
+  fr: { queueTitle:"File de génération",queueTotal:"Total des tâches",queueQueued:"En attente",queueRunning:"En cours",queueSucceeded:"Réussies",queueFailed:"Échouées",
     title: "Génération de texte IA", intro: "Envoyez une consigne au moteur local activé.",
     project: "Projet", language: "Langue de sortie", prompt: "Consigne", placeholder: "Écrivez un court scénario vidéo sur...",
     submit: "Lancer la génération", waiting: "Envoi...", queued: "En attente", running: "Génération en cours",
@@ -85,6 +87,7 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
   const [message, setMessage] = useState("");
   const [engineReady, setEngineReady] = useState(false);
   const [checkingEngine, setCheckingEngine] = useState(true);
+  const [queueSummary, setQueueSummary] = useState<QueueSummary | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -103,6 +106,24 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
         if (active) setCheckingEngine(false);
       });
     return () => { active = false; };
+  }, []);
+
+
+  useEffect(() => {
+    let active = true;
+    const refreshSummary = async () => {
+      try {
+        const response = await fetch("/api/generation-jobs/summary", { cache: "no-store" });
+        if (!response.ok) return;
+        const summary = await response.json() as QueueSummary;
+        if (active) setQueueSummary(summary);
+      } catch {
+        // Keep the last successfully loaded summary; do not replace it with invented zeroes.
+      }
+    };
+    void refreshSummary();
+    const interval = setInterval(() => { void refreshSummary(); }, 5000);
+    return () => { active = false; clearInterval(interval); };
   }, []);
 
   const activeJobId = job?.id;
@@ -179,6 +200,7 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
       <div><p className="eyebrow">SMART MEDIA STUDIO · AI</p><h2>{labels.title}</h2></div>
     </div>
     <p className="muted">{labels.intro}</p>
+    {queueSummary&&<section className="generation-queue-summary" aria-live="polite" aria-label={labels.queueTitle}><h3>{labels.queueTitle}</h3><div><article><span>{labels.queueTotal}</span><strong>{queueSummary.total}</strong></article><article><span>{labels.queueQueued}</span><strong>{queueSummary.by_status.queued}</strong></article><article><span>{labels.queueRunning}</span><strong>{queueSummary.by_status.running}</strong></article><article><span>{labels.queueSucceeded}</span><strong>{queueSummary.by_status.succeeded}</strong></article><article><span>{labels.queueFailed}</span><strong>{queueSummary.by_status.failed}</strong></article></div></section>}
     <form className="generation-form" onSubmit={submit}>
       <label>{labels.project}
         <select value={projectId || projects[0]?.id || ""} onChange={(event) => setProjectId(event.target.value)} disabled={!projects.length || busy} required>
