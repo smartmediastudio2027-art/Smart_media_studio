@@ -137,7 +137,7 @@ def test_expired_job_fails_after_attempt_budget(client):
 def test_worker_renews_and_finishes_only_its_live_lease(client):
     from datetime import datetime, timedelta, timezone
     from app.job_queue import claim_next_job, finish_job, renew_lease
-    from app.models import GenerationJob
+    from app.models import GenerationJob, MediaAsset
     from conftest import TestingSession
 
     token = register_and_login(client, "generation-worker-ownership@example.com")
@@ -155,15 +155,27 @@ def test_worker_renews_and_finishes_only_its_live_lease(client):
         assert renew_lease(db, job_id, "worker-owner", lease_seconds=20, now=now + timedelta(seconds=5))
         assert not renew_lease(db, job_id, "worker-intruder", lease_seconds=20, now=now + timedelta(seconds=6))
         assert not finish_job(db, job_id, "worker-intruder", succeeded=True, now=now + timedelta(seconds=7))
+        job = db.get(GenerationJob, job_id)
+        asset = MediaAsset(
+            owner_id=job.owner_id,
+            original_filename="generated-test.txt",
+            stored_filename="generated-test.txt",
+            mime_type="text/plain",
+            size_bytes=12,
+        )
+        db.add(asset)
+        db.flush()
         assert finish_job(
             db, job_id, "worker-owner", succeeded=True,
             provider_id="test-provider", provider_job_id="provider-job-1",
+            output_asset_id=asset.id,
             now=now + timedelta(seconds=8),
         )
         finished = db.get(GenerationJob, job_id)
         assert finished.status == "succeeded"
         assert finished.provider_id == "test-provider"
         assert finished.provider_job_id == "provider-job-1"
+        assert finished.output_asset_id == asset.id
         assert finished.finished_at is not None
         assert finished.claimed_by is None
     finally:
