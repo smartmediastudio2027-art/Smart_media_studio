@@ -17,7 +17,15 @@ const labels: Record<Locale, { title:string; intro:string; refresh:string; loadi
 export default function EngineStatusPanel({ locale }: { locale: Locale }) {
  const [data,setData]=useState<Snapshot|null>(null); const [loading,setLoading]=useState(true); const [failed,setFailed]=useState(false); const t=labels[locale];
  const refresh=useCallback(async()=>{setLoading(true);setFailed(false);try{const response=await fetch("/api/capabilities/providers",{cache:"no-store"});if(!response.ok)throw new Error("status");setData(await response.json() as Snapshot);}catch{setFailed(true);}finally{setLoading(false);}},[]);
- useEffect(()=>{void refresh();},[refresh]);
+ useEffect(()=>{
+  let active=true;
+  fetch("/api/capabilities/providers",{cache:"no-store"})
+   .then(async response=>{if(!response.ok)throw new Error("status");return await response.json() as Snapshot;})
+   .then(snapshot=>{if(active)setData(snapshot);})
+   .catch(()=>{if(active)setFailed(true);})
+   .finally(()=>{if(active)setLoading(false);});
+  return ()=>{active=false;};
+ },[]);
  return <section className="engine-panel" aria-labelledby="engine-status-title">
   <div className="engine-panel-head"><div><p className="eyebrow">ENGINE OPERATIONS</p><h2 id="engine-status-title">{t.title}</h2><p className="muted">{t.intro}</p></div><button type="button" className="secondary-button" onClick={()=>void refresh()} disabled={loading}>{t.refresh}</button></div>
   {loading&&!data?<p className="engine-message" role="status">{t.loading}</p>:failed&&!data?<p className="engine-message" role="alert">{t.error}</p>:data?<>
