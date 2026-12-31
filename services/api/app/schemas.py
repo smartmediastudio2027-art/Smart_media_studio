@@ -47,3 +47,27 @@ class ProjectPublic(BaseModel):
     created_at: datetime
     updated_at: datetime
     model_config = ConfigDict(from_attributes=True)
+
+
+class GenerationJobCreate(BaseModel):
+    project_id: str = Field(min_length=1, max_length=36)
+    modality: Literal["text", "image", "audio", "video"]
+    prompt: str = Field(min_length=1, max_length=10000)
+    language: SupportedLanguage = "fa"
+    output_format: str | None = Field(default=None, max_length=30)
+
+
+class GenerationJobPublic(BaseModel):
+    id: str
+    project_id: str
+    modality: Literal["text", "image", "audio", "video"]
+    language: SupportedLanguage
+    output_format: str | None
+    status: Literal["queued", "running", "succeeded", "failed"]
+    attempts: int
+    provider_id: str | None
+    provider_job_id: str | None
+    last_error: str | None
+    created_at: datetime
+    updated_at: datetime
+    model_config = ConfigDict(from_attributes=True)
