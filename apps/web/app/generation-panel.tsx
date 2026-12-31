@@ -87,10 +87,6 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
   const [checkingEngine, setCheckingEngine] = useState(true);
 
   useEffect(() => {
-    if (!projectId && projects.length) setProjectId(projects[0].id);
-  }, [projects, projectId]);
-
-  useEffect(() => {
     let active = true;
     fetch("/api/capabilities/providers", { cache: "no-store" })
       .then(async (response) => {
@@ -109,13 +105,16 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
     return () => { active = false; };
   }, []);
 
+  const activeJobId = job?.id;
+  const activeJobStatus = job?.status;
+
   useEffect(() => {
-    if (!job || job.status === "succeeded" || job.status === "failed") return;
+    if (!activeJobId || activeJobStatus === "succeeded" || activeJobStatus === "failed") return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
       try {
-        const response = await fetch("/api/generation-jobs/" + job.id, { cache: "no-store" });
+        const response = await fetch("/api/generation-jobs/" + activeJobId, { cache: "no-store" });
         if (!response.ok) {
           const error = await response.json() as ApiError;
           if (active) setMessage(error.detail ?? labels.connection);
@@ -133,11 +132,12 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [job?.id, job?.status, labels.connection]);
+  }, [activeJobId, activeJobStatus, labels.connection]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!projectId || !prompt.trim() || busy || !engineReady) return;
+    const selectedProjectId = projectId || projects[0]?.id || "";
+    if (!selectedProjectId || !prompt.trim() || busy || !engineReady) return;
     setBusy(true);
     setMessage("");
     setJob(null);
@@ -149,7 +149,7 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
           "Idempotency-Key": crypto.randomUUID(),
         },
         body: JSON.stringify({
-          project_id: projectId,
+          project_id: selectedProjectId,
           modality: "text",
           prompt: prompt.trim(),
           language,
@@ -181,7 +181,7 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
     <p className="muted">{labels.intro}</p>
     <form className="generation-form" onSubmit={submit}>
       <label>{labels.project}
-        <select value={projectId} onChange={(event) => setProjectId(event.target.value)} disabled={!projects.length || busy} required>
+        <select value={projectId || projects[0]?.id || ""} onChange={(event) => setProjectId(event.target.value)} disabled={!projects.length || busy} required>
           <option value="">{labels.chooseProject}</option>
           {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
         </select>
