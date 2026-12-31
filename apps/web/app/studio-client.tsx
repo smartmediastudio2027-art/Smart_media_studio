@@ -23,6 +23,18 @@ export default function StudioClient() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
+  useEffect(() => {
+    const savedLocale = window.localStorage.getItem("sms_locale");
+    if (savedLocale && isLocale(savedLocale)) setLocale(savedLocale);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.documentElement.dir = getLocaleDirection(locale);
+    window.localStorage.setItem("sms_locale", locale);
+    document.title = t.appName;
+  }, [locale, t.appName]);
+
   const loadProjects = useCallback(async () => {
     const response = await fetch("/api/projects", { cache: "no-store" });
     if (response.ok) setProjects(await response.json() as Project[]);
@@ -194,26 +206,26 @@ export default function StudioClient() {
         <textarea id="project-description" value={projectDescription} maxLength={5000} rows={3} onChange={(event) => setProjectDescription(event.target.value)} />
         <button type="submit" disabled={busy}>{t.createProject}</button>
       </form>
-      <div className="section-heading"><div><p className="eyebrow">PROJECTS</p><h2>{t.myProjects}</h2></div><span className="muted">{projects.length} {t.projectsCount}</span></div>
+      <div className="section-heading"><div><p className="eyebrow">{t.projectsEyebrow}</p><h2>{t.myProjects}</h2></div><span className="muted">{projects.length} {t.projectsCount}</span></div>
       {projects.length ? <div className="project-list">{projects.map((project) => <article className="project-card" key={project.id}>
         <div><h3>{project.name}</h3><p>{project.description || t.noDescription}</p></div>
-        <button className="danger-button" type="button" onClick={() => deleteProject(project.id)}>حذف</button>
+        <button className="danger-button" type="button" onClick={() => deleteProject(project.id)}>{t.delete}</button>
       </article>)}</div> : <p className="empty-state">{t.noProjects}</p>}
-      <div className="section-heading"><div><p className="eyebrow">PRIVATE MEDIA LIBRARY</p><h2>{t.myMedia}</h2></div><span className="muted">{media.length} {t.filesCount}</span></div>
+      <div className="section-heading"><div><p className="eyebrow">{t.mediaEyebrow}</p><h2>{t.myMedia}</h2></div><span className="muted">{media.length} {t.filesCount}</span></div>
       <div className="media-upload">
         <div><h3>{t.addFile}</h3><p>{t.mediaHelp}</p></div>
-        <label className="upload-button">انتخاب و بارگذاری فایل
+        <label className="upload-button">{t.chooseUpload}
           <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,audio/mpeg,audio/wav,audio/ogg" disabled={busy} onChange={(event) => { void uploadMedia(event.target.files?.[0]); event.currentTarget.value = ""; }} />
         </label>
       </div>
       {media.length ? <div className="media-list">{media.map((asset) => <article className="media-card" key={asset.id}>
-        <div className="media-meta"><h3>{asset.filename}</h3><p>{asset.mime_type} · {(asset.size_bytes / 1024 / 1024).toFixed(2)} مگابایت</p></div>
-        <div className="media-actions"><a href={"/api/media/" + asset.id + "/download"}>{t.download}</a><button className="danger-button" type="button" onClick={() => deleteMedia(asset.id)}>حذف</button></div>
+        <div className="media-meta"><h3>{asset.filename}</h3><p>{asset.mime_type} · {(asset.size_bytes / 1024 / 1024).toFixed(2)} MB</p></div>
+        <div className="media-actions"><a href={"/api/media/" + asset.id + "/download"}>{t.download}</a><button className="danger-button" type="button" onClick={() => deleteMedia(asset.id)}>{t.delete}</button></div>
       </article>)}</div> : <p className="empty-state">{t.emptyMedia}</p>}
       {message && <p className="notice" role="status">{message}</p>}
     </section>}
 
-    <section className="section-heading"><div><p className="eyebrow">WORKSPACE MODULES</p><h2>{t.modules}</h2></div><span className="muted">{t.fourModules}</span></section>
+    <section className="section-heading"><div><p className="eyebrow">{t.modulesEyebrow}</p><h2>{t.modules}</h2></div><span className="muted">{t.fourModules}</span></section>
     <section className="module-grid">
       <article className="module-card"><span className="module-index">۰۱</span><h3>{t.ideaScript}</h3><p>{t.ideaHelp}</p><span className="status">{t.roadmap}</span></article>
       <article className="module-card"><span className="module-index">۰۲</span><h3>{t.characters}</h3><p>{t.charactersHelp}</p><span className="status">{t.roadmap}</span></article>
