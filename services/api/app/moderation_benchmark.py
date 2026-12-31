@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 import os
@@ -84,6 +85,15 @@ def classify_probabilities(values: Any) -> tuple[str, dict[str, float]]:
     scores = {label: array[index] for index, label in enumerate(LABELS)}
     predicted = "unsafe" if max(scores["NSFL"], scores["NSFW"]) >= scores["SFW"] else "safe"
     return predicted, scores
+
+
+def sha256_file(path: Path) -> str:
+    """Hash a local file incrementally without loading it into memory."""
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _wilson_upper(errors: int, total: int) -> float:
@@ -180,6 +190,7 @@ def run_benchmark(model_path: Path, manifest_path: Path, dataset_root: Path) -> 
     return {
         "model_file": model.name,
         "model_bytes": model.stat().st_size,
+        "model_sha256": sha256_file(model),
         "runtime": "onnxruntime/CPUExecutionProvider",
         "images_evaluated": len(records),
         "latency_ms": {
