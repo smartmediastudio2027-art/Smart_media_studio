@@ -162,18 +162,18 @@ export default function StudioClient() {
   return <main className="shell">
     <header className="topbar">
       <div className="brand-mark" aria-hidden="true">م</div>
-      <div><p className="eyebrow">SMART MEDIA STUDIO</p><h1>استودیوی هوشمند چندرسانه‌ای</h1></div>
-      <div className="locale-control"><label htmlFor="locale-select">زبان رابط</label><select id="locale-select" value={locale} onChange={(event) => { const value = event.target.value; if (isLocale(value)) setLocale(value); }}>{Object.entries(LOCALES).map(([code, item]) => <option key={code} value={code}>{item.label}</option>)}</select></div>\n      <span className="version">نسخه آزمایشی ۰٫۲</span>
+      <div><p className="eyebrow">SMART MEDIA STUDIO</p><h1>{t.appName}</h1></div>
+      <div className="locale-control"><label htmlFor="locale-select">{t.localeLabel}</label><select id="locale-select" value={locale} onChange={(event) => { const value = event.target.value; if (isLocale(value)) setLocale(value); }}>{Object.entries(LOCALES).map(([code, item]) => <option key={code} value={code}>{item.label}</option>)}</select></div>\n      <span className="version">{t.version}</span>
     </header>
 
-    {locale !== "fa" && <p className="locale-preview" role="status"></p>}\n\n    {!user ? <section className="auth-panel">
-      <p className="eyebrow">فضای کاری امن</p>
+    \n\n    {!user ? <section className="auth-panel">
+      <p className="eyebrow">{t.secureWorkspace}</p>
       <h2>{registerMode ? t.createAccount : t.signIn}</h2>
-      <p className="hero-copy">برای نگهداری و مدیریت پروژه‌های خود وارد شوید. گذرواژه باید دست‌کم ۱۲ نویسه داشته باشد.</p>
+      <p className="hero-copy">{t.signInHelp}</p>
       <form className="auth-form" onSubmit={handleAuth}>
-        <label htmlFor="email">ایمیل</label>
+        <label htmlFor="email">{t.email}</label>
         <input id="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
-        <label htmlFor="password">گذرواژه</label>
+        <label htmlFor="password">{t.password}</label>
         <input id="password" type="password" autoComplete={registerMode ? "new-password" : "current-password"} minLength={registerMode ? 12 : 1} maxLength={128} required value={password} onChange={(event) => setPassword(event.target.value)} />
         <button type="submit" disabled={busy}>{busy ? t.wait : registerMode ? t.signUpAndIn : t.signInButton}</button>
       </form>
@@ -183,43 +183,43 @@ export default function StudioClient() {
       {message && <p className="notice" role="status">{message}</p>}
     </section> : <section className="workspace">
       <div className="workspace-head">
-        <div><p className="eyebrow">فضای کاری شما</p><h2>سلام، خوش آمدید</h2><p className="muted">{user.email}</p></div>
-        <button className="secondary-button" type="button" onClick={logout}>خروج از حساب</button>
+        <div><p className="eyebrow">{t.yourWorkspace}</p><h2>{t.welcome}</h2><p className="muted">{user.email}</p></div>
+        <button className="secondary-button" type="button" onClick={logout}>{t.logout}</button>
       </div>
       <form className="project-form" onSubmit={createProject}>
-        <h3>ساخت پروژه جدید</h3>
-        <label htmlFor="project-name">نام پروژه</label>
-        <input id="project-name" value={projectName} maxLength={120} required onChange={(event) => setProjectName(event.target.value)} placeholder=t.projectExample />
-        <label htmlFor="project-description">توضیحات (اختیاری)</label>
+        <h3>{t.newProject}</h3>
+        <label htmlFor="project-name">{t.projectName}</label>
+        <input id="project-name" value={projectName} maxLength={120} required onChange={(event) => setProjectName(event.target.value)} placeholder={t.projectExample} />
+        <label htmlFor="project-description">{t.descriptionOptional}</label>
         <textarea id="project-description" value={projectDescription} maxLength={5000} rows={3} onChange={(event) => setProjectDescription(event.target.value)} />
-        <button type="submit" disabled={busy}>ایجاد پروژه</button>
+        <button type="submit" disabled={busy}>{t.createProject}</button>
       </form>
-      <div className="section-heading"><div><p className="eyebrow">PROJECTS</p><h2>پروژه‌های من</h2></div><span className="muted">{projects.length} {t.projectsCount}</span></div>
+      <div className="section-heading"><div><p className="eyebrow">PROJECTS</p><h2>{t.myProjects}</h2></div><span className="muted">{projects.length} {t.projectsCount}</span></div>
       {projects.length ? <div className="project-list">{projects.map((project) => <article className="project-card" key={project.id}>
         <div><h3>{project.name}</h3><p>{project.description || t.noDescription}</p></div>
         <button className="danger-button" type="button" onClick={() => deleteProject(project.id)}>حذف</button>
-      </article>)}</div> : <p className="empty-state">هنوز پروژه‌ای نساخته‌اید. اولین پروژه را از فرم بالا ایجاد کنید.</p>}
-      <div className="section-heading"><div><p className="eyebrow">PRIVATE MEDIA LIBRARY</p><h2>کتابخانه رسانه‌ای من</h2></div><span className="muted">{media.length} {t.filesCount}</span></div>
+      </article>)}</div> : <p className="empty-state">{t.noProjects}</p>}
+      <div className="section-heading"><div><p className="eyebrow">PRIVATE MEDIA LIBRARY</p><h2>{t.myMedia}</h2></div><span className="muted">{media.length} {t.filesCount}</span></div>
       <div className="media-upload">
-        <div><h3>افزودن فایل</h3><p>تصویر، ویدیو یا صوت؛ حداکثر ۵۰ مگابایت برای هر فایل.</p></div>
+        <div><h3>{t.addFile}</h3><p>{t.mediaHelp}</p></div>
         <label className="upload-button">انتخاب و بارگذاری فایل
           <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,audio/mpeg,audio/wav,audio/ogg" disabled={busy} onChange={(event) => { void uploadMedia(event.target.files?.[0]); event.currentTarget.value = ""; }} />
         </label>
       </div>
       {media.length ? <div className="media-list">{media.map((asset) => <article className="media-card" key={asset.id}>
         <div className="media-meta"><h3>{asset.filename}</h3><p>{asset.mime_type} · {(asset.size_bytes / 1024 / 1024).toFixed(2)} مگابایت</p></div>
-        <div className="media-actions"><a href={"/api/media/" + asset.id + "/download"}>دریافت</a><button className="danger-button" type="button" onClick={() => deleteMedia(asset.id)}>حذف</button></div>
-      </article>)}</div> : <p className="empty-state">کتابخانه شما هنوز خالی است. فایل‌های مجاز را از دکمه بالا اضافه کنید.</p>}
+        <div className="media-actions"><a href={"/api/media/" + asset.id + "/download"}>{t.download}</a><button className="danger-button" type="button" onClick={() => deleteMedia(asset.id)}>حذف</button></div>
+      </article>)}</div> : <p className="empty-state">{t.emptyMedia}</p>}
       {message && <p className="notice" role="status">{message}</p>}
     </section>}
 
-    <section className="section-heading"><div><p className="eyebrow">WORKSPACE MODULES</p><h2>امکانات در حال توسعه</h2></div><span className="muted">{t.fourModules}</span></section>
+    <section className="section-heading"><div><p className="eyebrow">WORKSPACE MODULES</p><h2>{t.modules}</h2></div><span className="muted">{t.fourModules}</span></section>
     <section className="module-grid">
-      <article className="module-card"><span className="module-index">۰۱</span><h3>ایده و سناریو</h3><p>ایده‌پردازی و آماده‌سازی سناریو</p><span className="status">در نقشه راه</span></article>
-      <article className="module-card"><span className="module-index">۰۲</span><h3>شخصیت‌ها و صحنه‌ها</h3><p>مدیریت تصاویر مرجع و تداوم بصری</p><span className="status">در نقشه راه</span></article>
-      <article className="module-card"><span className="module-index">۰۳</span><h3>تولید تصویر و ویدیو</h3><p>اتصال کنترل‌شده به موتورهای تولید</p><span className="status">در نقشه راه</span></article>
-      <article className="module-card"><span className="module-index">۰۴</span><h3>صدا و دوبله</h3><p>گفتار، صداگذاری و زیرنویس</p><span className="status">در نقشه راه</span></article>
+      <article className="module-card"><span className="module-index">۰۱</span><h3>{t.ideaScript}</h3><p>{t.ideaHelp}</p><span className="status">{t.roadmap}</span></article>
+      <article className="module-card"><span className="module-index">۰۲</span><h3>{t.characters}</h3><p>{t.charactersHelp}</p><span className="status">{t.roadmap}</span></article>
+      <article className="module-card"><span className="module-index">۰۳</span><h3>{t.imageVideo}</h3><p>{t.imageVideoHelp}</p><span className="status">{t.roadmap}</span></article>
+      <article className="module-card"><span className="module-index">۰۴</span><h3>{t.audioDubbing}</h3><p>{t.audioHelp}</p><span className="status">{t.roadmap}</span></article>
     </section>
-    <footer><span>امنیت و مالکیت مستقل پروژه‌ها در اولویت است.</span><span>هیچ سرویس پولی فعال نیست.</span></footer>
+    <footer><span>{t.securityFooter}</span><span>{t.noPaid}</span></footer>
   </main>;
 }
