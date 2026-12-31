@@ -9,7 +9,7 @@ from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import GenerationJob, MediaAsset, User
 from app.quality_control import (
-    QualityInput, analyze_media_signals, evaluate_quality, probe_media,
+    QualityInput, analyze_media_signals, evaluate_quality, probe_media, verify_media_integrity,
 )
 
 router = APIRouter(prefix="/quality", tags=["quality"])
@@ -58,6 +58,7 @@ def quality_check_asset(
         raise HTTPException(status_code=404, detail="محتوای فایل در دسترس نیست.")
     try:
         measured = probe_media(path, modality)
+        integrity_report = verify_media_integrity(path, modality, measured.duration_seconds)
         signal_report = None
         if modality in {"video", "audio"}:
             signal_report = analyze_media_signals(path, modality, measured.duration_seconds or 0)
@@ -70,5 +71,6 @@ def quality_check_asset(
         "filename": asset.original_filename,
         "owner_scope": "private",
         **evaluate_quality(measured),
+        "file_integrity": integrity_report,
         "signal_analysis": signal_report,
     }
