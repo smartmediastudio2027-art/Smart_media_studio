@@ -182,7 +182,7 @@ def test_private_asset_health_endpoint_includes_decode_integrity(client, monkeyp
     uploaded = client.post(
         "/api/v1/media",
         headers=headers,
-        files={"file": ("portrait.png", b"\\x89PNG\\r\\n\\x1a\\nmock", "image/png")},
+        files={"file": ("portrait.png", b"\x89PNG\r\n\x1a\nmock", "image/png")},
     )
     assert uploaded.status_code == 201
 
@@ -235,7 +235,7 @@ def test_private_asset_health_check_is_rate_limited(client, monkeypatch, tmp_pat
     headers = {"Authorization": f"Bearer {token}"}
     uploaded = client.post(
         "/api/v1/media", headers=headers,
-        files={"file": ("portrait.png", b"\\x89PNG\\r\\n\\x1a\\nmock", "image/png")},
+        files={"file": ("portrait.png", b"\x89PNG\r\n\x1a\nmock", "image/png")},
     )
     assert uploaded.status_code == 201
     response = client.post(f"/api/v1/quality/assets/{uploaded.json()['id']}", headers=headers)
