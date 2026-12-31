@@ -110,6 +110,9 @@ def reserve_max_cost(
 
 
 def release_reservation(db: Session, *, job_id: str, owner_id: str) -> bool:
+    job = db.scalar(select(GenerationJob).where(GenerationJob.id == job_id, GenerationJob.owner_id == owner_id))
+    if job is None or job.status != "failed":
+        raise ValueError("Only a failed job with an ambiguous provider outcome can be reconciled.")
     reservation = db.scalar(
         select(BudgetReservation).where(
             BudgetReservation.generation_job_id == job_id,
