@@ -115,6 +115,8 @@ class OllamaTextProvider:
             data = response.json()
         except ValueError as exc:
             raise ProviderRejectedError("Ollama returned invalid JSON.") from exc
+        if not isinstance(data, dict):
+            raise ProviderRejectedError("Ollama returned an invalid response shape.")
 
         output = data.get("response")
         if not isinstance(output, str) or not output.strip() or len(output) > 2_000_000:
