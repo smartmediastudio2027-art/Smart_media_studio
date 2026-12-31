@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import case, or_, select, update
 from sqlalchemy.orm import Session
 
-from app.models import GenerationJob
+from app.models import GenerationJob, UsageRecord
 
 
 def utcnow() -> datetime:
@@ -158,9 +158,13 @@ def finish_job(
     error: str | None = None,
     provider_id: str | None = None,
     provider_job_id: str | None = None,
+    usage_cost_microusd: int | None = None,
+    usage_quantity: int = 0,
+    usage_unit: str = "request",
     now: datetime | None = None,
 ) -> bool:
-    """Finish a live job only if the caller still owns its unexpired lease."""
+    """Finish a live job and persist reported usage in the same transaction."""
+
     current = now or utcnow()
     values = {
         "status": "succeeded" if succeeded else "failed",
@@ -186,8 +190,43 @@ def finish_job(
         .values(**values)
         .execution_options(synchronize_session=False)
     )
+    if result.rowcount != 1:
+        db.rollback()
+        return False
+
+    if usage_cost_microusd is not None:
+        if usage_cost_microusd < 0 or usage_quantity < 0:
+            db.rollback()
+            raise ValueError("Usage cost and quantity cannot be negative.")
+        if not provider_id or not usage_unit or len(usage_unit) > 30:
+            db.rollback()
+            raise ValueError("Valid provider and usage unit are required for usage accounting.")
+        existing = db.scalar(
+            select(UsageRecord).where(UsageRecord.generation_job_id == job_id)
+        )
+        if existing is None:
+            job = db.get(GenerationJob, job_id)
+            db.add(
+                UsageRecord(
+                    generation_job_id=job_id,
+                    owner_id=job.owner_id,
+                    provider_id=provider_id,
+                    cost_microusd=usage_cost_microusd,
+                    quantity=usage_quantity,
+                    unit=usage_unit,
+                )
+            )
+        elif not (
+            existing.provider_id == provider_id
+            and existing.cost_microusd == usage_cost_microusd
+            and existing.quantity == usage_quantity
+            and existing.unit == usage_unit
+        ):
+            db.rollback()
+            raise ValueError("Conflicting usage was already recorded for this generation job.")
+
     db.commit()
-    return result.rowcount == 1
+    return True
 
 
 def retry_job(
