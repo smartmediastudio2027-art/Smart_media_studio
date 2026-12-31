@@ -393,3 +393,30 @@ def test_burn_subtitles_rejects_malformed_rendered_output(client, monkeypatch, t
     assert response.status_code == 422
     assert probe_calls == 2
     assert len(list(tmp_path.iterdir())) == 1  # The failed render was removed.
+
+
+
+def test_media_upload_enforces_per_user_rate_limit(client, monkeypatch, tmp_path):
+    from app.routers import media as media_routes
+
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    calls = []
+
+    def capture_limit(request, scope, identity, limit, window_seconds):
+        calls.append((scope, identity, limit, window_seconds))
+
+    monkeypatch.setattr(media_routes, "enforce_rate_limit", capture_limit)
+    token = register_and_login(client, "media-rate-limit@example.com")
+    response = client.post(
+        "/api/v1/media",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("sample.png", b"\\x89PNG\\r\\n\\x1a\\nfake-image-data", "image/png")},
+    )
+
+    assert response.status_code == 201
+    assert len(calls) == 1
+    scope, identity, limit, window_seconds = calls[0]
+    assert scope == "media-upload"
+    assert identity
+    assert limit == 20
+    assert window_seconds == 600
