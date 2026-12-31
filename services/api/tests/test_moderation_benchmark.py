@@ -107,3 +107,13 @@ def test_resolve_dataset_image_rejects_empty_file(tmp_path):
     (root / "empty.jpg").write_bytes(b"")
     with pytest.raises(ValueError, match="size"):
         resolve_dataset_image(root, "empty.jpg")
+
+
+def test_sha256_file_is_stable_and_matches_known_digest(tmp_path):
+    import hashlib
+
+    from app.moderation_benchmark import sha256_file
+
+    sample = tmp_path / "model.onnx"
+    sample.write_bytes(b"offline-model-fixture")
+    assert sha256_file(sample) == hashlib.sha256(b"offline-model-fixture").hexdigest()
