@@ -20,6 +20,7 @@ from app.job_queue import claim_next_job, finish_job, recover_expired_jobs, rene
 from app.models import GenerationJob, MediaAsset
 from app.storage_quota import enforce_storage_quota
 from app.storage_maintenance import cleanup_media_storage
+from app.quality_control import validate_generated_text
 from app.providers.base import (
     GenerationRequest,
     ProviderOutcomeUnknownError,
@@ -223,6 +224,23 @@ async def process_one_job() -> bool:
         with SessionLocal() as db:
             output_asset_id = None
             if result.output_text is not None:
+                if request.modality == "text":
+                    qc_report = validate_generated_text(result.output_text, request.language)
+                    if not qc_report["passed"]:
+                        failed_checks = ", ".join(
+                            item["code"] for item in qc_report["checks"] if not item["passed"]
+                        )
+                        finish_job(
+                            db, job_id, WORKER_ID, succeeded=False,
+                            error=f"Output rejected by automatic quality gate: {failed_checks}",
+                            provider_id=result.provider_id,
+                            provider_job_id=result.provider_job_id,
+                            usage_cost_microusd=result.cost_microusd,
+                            usage_quantity=result.usage_quantity,
+                            usage_unit=result.usage_unit,
+                        )
+                        logger.warning("Generated text for job %s rejected by QC: %s", job_id, failed_checks)
+                        return True
                 asset, output_path = _persist_text_output(db, job_owner_id, job_id, result.output_text)
                 output_asset_id = asset.id
             elif request.modality == "text" and result.status == "succeeded":
