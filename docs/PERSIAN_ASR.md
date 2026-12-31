@@ -22,7 +22,13 @@ license, checksum, memory needs and Persian test quality have been checked.
 
 ## Model evaluation notes
 
-A promising candidate is
+A lightweight initial candidate compatible with whisper.cpp is
+\`armantee/whisper-base-persian-ggml\` (Apache-2.0), a quantized 81.8 MB
+Persian Whisper Base checkpoint. Its model card supplies a SHA-256 checksum;
+verify it after downloading. This is a practical smoke-test candidate, not a
+quality winner claim. See the [model card](https://huggingface.co/armantee/whisper-base-persian-ggml).
+
+For a higher-quality later benchmark, compare
 `givia/whisper-large-v3-turbo-persian` (CC-BY-4.0; attribution required).
 Its model card reports a mean WER of 12.6 across its short evaluation sets,
 with explicit caveats about training-domain overlap and domain-specific
