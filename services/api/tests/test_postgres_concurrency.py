@@ -35,6 +35,7 @@ def test_two_workers_cannot_claim_the_same_job_concurrently():
     try:
         with Session() as db:
             db.add(User(id=owner_id, email=f"{suffix}@example.test", password_hash="test"))
+            db.flush()
             db.add(Project(id=project_id, owner_id=owner_id, name="concurrency-test"))
             db.flush()
             db.add(
@@ -98,6 +99,7 @@ def test_concurrent_paid_reservations_cannot_exceed_monthly_budget():
     try:
         with Session() as db:
             db.add(User(id=owner_id, email=f"budget-{suffix}@example.test", password_hash="test"))
+            db.flush()
             db.add(Project(id=project_id, owner_id=owner_id, name="budget-race-test"))
             db.flush()
             for index, job_id in enumerate(job_ids):
