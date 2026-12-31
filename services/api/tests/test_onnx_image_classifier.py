@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import sys
 from types import SimpleNamespace
 
@@ -60,6 +61,7 @@ def test_classifier_runs_local_cpu_session_and_returns_unsafe_score(tmp_path, mo
     )
     monkeypatch.setitem(sys.modules, "onnxruntime", fake_ort)
     classifier = OnnxImageClassifier(model)
+    assert classifier.model_sha256 == hashlib.sha256(b"onnx").hexdigest()
 
     class FakeImage:
         width = 320
