@@ -212,3 +212,19 @@ def test_project_languages_are_independent_and_validated(client):
         json={"name": "Invalid language", "content_language": "xx"},
     )
     assert invalid.status_code == 422
+
+
+def test_language_capabilities_do_not_claim_unverified_generation_support(client):
+    response = client.get("/api/v1/capabilities/languages")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["interface_languages"] == ["fa", "en", "ar", "tr", "de", "fr"]
+    assert payload["project_language_settings"] == [
+        "content_language",
+        "voice_language",
+        "subtitle_language",
+    ]
+    assert all(item["interface_available"] for item in payload["languages"])
+    assert all(item["project_settings_available"] for item in payload["languages"])
+    assert all(item["generation_verified"] is False for item in payload["languages"])
+    assert all(item["providers"] == [] for item in payload["languages"])
