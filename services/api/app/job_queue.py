@@ -20,6 +20,7 @@ def claim_next_job(
     *,
     lease_seconds: int = 120,
     max_attempts: int = 3,
+    job_id: str | None = None,
     now: datetime | None = None,
 ) -> GenerationJob | None:
     """Atomically claim one eligible queued job; PostgreSQL uses SKIP LOCKED."""
@@ -34,7 +35,7 @@ def claim_next_job(
         & (GenerationJob.attempts < max_attempts)
         & (or_(GenerationJob.next_attempt_at.is_(None), GenerationJob.next_attempt_at <= current))
     )
-    statement = select(GenerationJob).where(eligible).order_by(
+    statement = select(GenerationJob).where(eligible, *([GenerationJob.id == job_id] if job_id else [])).order_by(
         GenerationJob.created_at.asc(), GenerationJob.id.asc()
     ).limit(1)
     if db.bind is not None and db.bind.dialect.name == "postgresql":
