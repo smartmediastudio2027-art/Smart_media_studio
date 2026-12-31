@@ -19,3 +19,20 @@ def test_provider_capabilities_report_registered_engines_not_capacity_targets(cl
     assert payload["failover"]["connected_to_generation_jobs"] is False
     assert "no real provider adapter" in payload["notice"]
     assert payload["spending_safety"]["paid_providers_enabled"] is False
+
+
+def test_safety_capabilities_are_transparent_and_fail_closed(client, monkeypatch):
+    from app import content_safety
+
+    monkeypatch.setattr(content_safety, "NON_TEXT_MODERATION_READY", False)
+    response = client.get("/api/v1/capabilities/safety")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["policy"]["explicit_sexual_content"] == "prohibited"
+    assert payload["policy"]["sexual_content_involving_minors"] == "prohibited"
+    assert payload["moderation"]["text_filter_is_semantic"] is False
+    assert payload["moderation"]["image_video_audio_ready"] is False
+    assert payload["moderation"]["image_video_audio_generation_enabled"] is False
+    assert payload["moderation"]["fail_closed_when_media_moderation_unavailable"] is True
+    assert payload["moderation"]["hosted_paid_moderation_enabled"] is False
