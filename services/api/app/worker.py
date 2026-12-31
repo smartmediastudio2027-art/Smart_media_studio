@@ -14,7 +14,7 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from app.db import SessionLocal
-from app.content_safety import inspect_text
+from app.content_safety import inspect_generation_request, inspect_text
 from app.config import settings
 from app.budget import release_reservation, reserve_max_cost
 from app.job_queue import claim_next_job, finish_job, recover_expired_jobs, renew_lease, retry_job
@@ -150,7 +150,7 @@ async def process_one_job() -> bool:
             output_format=job.output_format,
         )
 
-    safety = inspect_text(request.prompt)
+    safety = inspect_generation_request(request.modality, request.prompt)
     if not safety.allowed:
         with SessionLocal() as db:
             finish_job(db, job_id, WORKER_ID, succeeded=False, error=safety.reason or "Blocked by content safety policy.")
