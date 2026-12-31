@@ -44,3 +44,46 @@ def test_worker_preserves_queued_job_when_no_provider_is_registered(client, monk
         assert job.claimed_by is None
     finally:
         db.close()
+
+
+def test_worker_heartbeat_renews_live_lease_until_stopped(monkeypatch):
+    from app import worker
+
+    calls = []
+
+    def renew(job_id):
+        calls.append(job_id)
+        return True
+
+    monkeypatch.setattr(worker, "_renew_job_lease", renew)
+
+    async def run():
+        stop = asyncio.Event()
+        lost = asyncio.Event()
+        task = asyncio.create_task(
+            worker._lease_heartbeat("job-heartbeat", stop, lost, interval_seconds=0.01)
+        )
+        await asyncio.sleep(0.035)
+        stop.set()
+        await task
+        assert not lost.is_set()
+
+    asyncio.run(run())
+    assert len(calls) >= 2
+    assert set(calls) == {"job-heartbeat"}
+
+
+def test_worker_heartbeat_stops_when_lease_is_lost(monkeypatch):
+    from app import worker
+
+    monkeypatch.setattr(worker, "_renew_job_lease", lambda job_id: False)
+
+    async def run():
+        stop = asyncio.Event()
+        lost = asyncio.Event()
+        await worker._lease_heartbeat(
+            "job-lost-lease", stop, lost, interval_seconds=0.01
+        )
+        assert lost.is_set()
+
+    asyncio.run(run())
