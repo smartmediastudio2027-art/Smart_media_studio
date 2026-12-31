@@ -1,0 +1,24 @@
+name: API container image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/api/**"
+      - ".github/workflows/api-image.yml"
+  pull_request:
+    paths:
+      - "services/api/**"
+      - ".github/workflows/api-image.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-api-image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Build API image without publishing
+        run: docker build --tag smart-media-studio-api:ci ./services/api
