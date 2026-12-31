@@ -154,6 +154,15 @@ Smart Media Studio
 برای اجرای محلی به راهنمای `docs/DEVELOPMENT.md` مراجعه کنید. محدودیت‌های امنیتی فعلی در `docs/SECURITY.md` ثبت شده‌اند. هیچ سرویس پولی یا کلید API در این نسخه فعال نشده است.
 
 
+
+### Per-user media storage quota
+
+- Each account has a default **500 MiB** media-storage quota (`MEDIA_USER_QUOTA_BYTES` can override it).
+- Uploads, subtitle-rendered videos, and locally generated text assets are counted against the same owner-scoped quota.
+- Capacity checks lock the owner row through the asset commit so concurrent writers for one account cannot both spend the same remaining capacity on PostgreSQL.
+- Authenticated `GET /api/v1/media/storage` reports used, remaining, and total bytes for the current account only.
+- Deleting a media asset releases its recorded capacity. This quota is a logical per-account limit; operators still need infrastructure-level disk monitoring and backups.
+
 ## بین‌المللی‌سازی
 محصول از نظر معماری چندزبانه طراحی می‌شود. فارسی زبان آغازین رابط کاربری است؛ انگلیسی، عربی، ترکی استانبولی، آلمانی و فرانسوی زبان‌های هدف هستند. زبان رابط کاربری مستقل از زبان متن، گفتار، زیرنویس و خروجی تولیدی خواهد بود. پشتیبانی واقعی هر زبان در موتورهای هوش مصنوعی باید جداگانه آزمایش شود و هنوز به معنی فعال‌بودن همه این زبان‌ها در نسخه فعلی نیست.
 
