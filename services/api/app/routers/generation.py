@@ -6,7 +6,7 @@ import hashlib
 import json
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -87,6 +87,22 @@ def list_generation_jobs(user: User = Depends(get_current_user), db: Session = D
     return list(db.scalars(
         select(GenerationJob).where(GenerationJob.owner_id == user.id).order_by(GenerationJob.created_at.desc()).limit(100)
     ))
+
+
+
+@router.get("/summary")
+def get_generation_job_summary(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Return owner-scoped durable queue counts without exposing prompts or job identifiers."""
+    rows = db.execute(
+        select(GenerationJob.status, func.count(GenerationJob.id))
+        .where(GenerationJob.owner_id == user.id)
+        .group_by(GenerationJob.status)
+    ).all()
+    counts = {"queued": 0, "running": 0, "succeeded": 0, "failed": 0}
+    for job_status, count in rows:
+        if job_status in counts:
+            counts[job_status] = int(count)
+    return {"total": sum(counts.values()), "by_status": counts}
 
 
 @router.get("/{job_id}", response_model=GenerationJobPublic)
