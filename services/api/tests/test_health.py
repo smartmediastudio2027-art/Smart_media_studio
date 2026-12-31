@@ -59,7 +59,7 @@ def register_and_login(client, email):
 
 
 def test_user_can_create_and_list_own_projects(client):
-    token = register_and_login(client, "owner@example.test")
+    token = register_and_login(client, "owner@example.com")
     headers = {"Authorization": f"Bearer {token}"}
     created = client.post(
         "/api/v1/projects",
@@ -74,8 +74,8 @@ def test_user_can_create_and_list_own_projects(client):
 
 
 def test_project_is_not_visible_to_another_user(client):
-    owner_token = register_and_login(client, "owner2@example.test")
-    other_token = register_and_login(client, "other@example.test")
+    owner_token = register_and_login(client, "owner2@example.com")
+    other_token = register_and_login(client, "other@example.com")
     created = client.post(
         "/api/v1/projects",
         headers={"Authorization": f"Bearer {owner_token}"},
