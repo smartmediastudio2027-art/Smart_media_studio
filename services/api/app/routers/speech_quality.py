@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,7 @@ from app.config import settings
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import MediaAsset, User
+from app.rate_limit import enforce_rate_limit
 from app.speech_quality import PersianSpeechInput, evaluate_persian_speech
 
 router = APIRouter(prefix="/quality/speech", tags=["speech-quality"])
@@ -31,6 +32,7 @@ def speech_preflight(
 @router.post("/assets/{asset_id}/transcribe")
 async def transcribe_speech_asset(
     asset_id: str,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -42,6 +44,8 @@ async def transcribe_speech_asset(
         raise HTTPException(status_code=404, detail="فایل صوتی پیدا نشد.")
     if not asset.mime_type.startswith("audio/"):
         raise HTTPException(status_code=415, detail="فقط فایل صوتی قابل تبدیل به متن است.")
+    # Local ASR is CPU-intensive; fail closed if Redis cannot enforce this limit.
+    enforce_rate_limit(request, "persian-asr", user.id, 3, 60)
     root = Path(settings.media_storage_path).resolve()
     path = (root / asset.stored_filename).resolve()
     if path.parent != root or not path.is_file():
