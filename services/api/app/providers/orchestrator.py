@@ -65,6 +65,7 @@ class GenerationOrchestrator:
             primary = self._rotated_candidates(request.modality, request.language, "primary")
             standby = self._rotated_candidates(request.modality, request.language, "standby")
             last_error: Exception | None = None
+            budget_denied = False
             attempted = set()
             for provider in primary + standby:
                 provider_id = provider.descriptor.provider_id
@@ -85,7 +86,9 @@ class GenerationOrchestrator:
                         try:
                             await reserve_budget(provider_id, quote)
                         except Exception as exc:
-                            raise ProviderRejectedError(f"Budget reservation denied: {exc}") from exc
+                            budget_denied = True
+                            last_error = exc
+                            continue
                         reserved = True
                     result = await asyncio.wait_for(provider.submit(request), timeout=self.provider_timeout_seconds)
                     if result.provider_id != provider_id:
@@ -120,6 +123,8 @@ class GenerationOrchestrator:
                         await release_budget(provider_id)
                     self._record_failure(provider_id)
                     last_error = exc
+            if budget_denied and not isinstance(last_error, (ProviderUnavailableError, ConnectionError)):
+                raise ProviderRejectedError(f"Monthly budget denied paid dispatch: {last_error}")
             if last_error:
                 raise ProviderUnavailableError("All eligible providers failed; job must remain queued for retry.") from last_error
             raise ProviderUnavailableError("No healthy, eligible provider is configured; job must remain queued.")
