@@ -44,12 +44,11 @@ export default function ProviderMetricsPanel({ locale }: { locale: Locale }) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const refresh = useCallback(async () => {
-    setLoading(true);
-    setFailed(false);
     try {
       const response = await fetch("/api/generation-jobs/provider-metrics", { cache: "no-store" });
       if (!response.ok) throw new Error("metrics");
       setData(await response.json() as MetricsResponse);
+      setFailed(false);
     } catch {
       setFailed(true);
     } finally {
@@ -61,7 +60,7 @@ export default function ProviderMetricsPanel({ locale }: { locale: Locale }) {
   return <section className="provider-metrics-panel" aria-labelledby="provider-metrics-title">
     <div className="provider-metrics-head">
       <div><p className="eyebrow">PROVIDER TELEMETRY</p><h2 id="provider-metrics-title">{t.title}</h2><p className="muted">{t.intro}</p></div>
-      <button type="button" className="secondary-button" onClick={() => void refresh()} disabled={loading}>{t.refresh}</button>
+      <button type="button" className="secondary-button" onClick={() => { setLoading(true); setFailed(false); void refresh(); }} disabled={loading}>{t.refresh}</button>
     </div>
     {loading && !data ? <p className="provider-metrics-message" role="status">{t.loading}</p> :
       failed && !data ? <p className="provider-metrics-message" role="alert">{t.error}</p> :
