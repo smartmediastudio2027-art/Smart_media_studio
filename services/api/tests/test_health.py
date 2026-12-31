@@ -387,7 +387,7 @@ def test_burn_subtitles_rejects_undecodable_output_even_when_metadata_matches(cl
     headers = {"Authorization": f"Bearer {token}"}
     uploaded = client.post(
         "/api/v1/media", headers=headers,
-        files={"file": ("source.mp4", b"\\x00\\x00\\x00\\x18ftypisom" + b"video", "video/mp4")},
+        files={"file": ("source.mp4", b"\x00\x00\x00\x18ftypisom" + b"video", "video/mp4")},
     )
     assert uploaded.status_code == 201
     response = client.post(
