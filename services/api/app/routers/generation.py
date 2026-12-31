@@ -1,6 +1,6 @@
 """Authenticated, idempotent and rate-limited generation request intake.
 
-Jobs remain queued until a real provider adapter and durable worker are connected.
+Jobs remain queued until an eligible, enabled provider adapter is registered; the durable worker safely idles otherwise.
 """
 import hashlib
 import json
