@@ -61,12 +61,14 @@ def _persist_text_output(db, owner_id: str, job_id: str, output_text: str) -> tu
     stored_name = f"{uuid4().hex}.txt"
     output_path = media_root / stored_name
     temporary_path = media_root / f".{stored_name}.part"
+    # Reserve capacity under the owner's row lock before creating the file.
+    # The caller keeps this DB transaction open through the job completion commit.
+    enforce_storage_quota(db, owner_id, len(encoded))
     try:
         temporary_path.write_bytes(encoded)
         temporary_path.replace(output_path)
     finally:
         temporary_path.unlink(missing_ok=True)
-    enforce_storage_quota(db, owner_id, len(encoded))
     asset = MediaAsset(
         owner_id=owner_id,
         original_filename=f"generation-{job_id[:8]}.txt",
