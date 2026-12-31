@@ -100,3 +100,39 @@ class UsageRecord(Base):
     quantity: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     unit: Mapped[str] = mapped_column(String(30), default="request", nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class UserBudget(Base):
+    """Per-user monthly hard spending ceiling in integer micro-USD."""
+    __tablename__ = "user_budgets"
+    __table_args__ = (
+        UniqueConstraint("owner_id", name="uq_user_budget_owner"),
+        CheckConstraint("monthly_limit_microusd >= 0", name="ck_user_budget_limit_nonnegative"),
+        CheckConstraint("reserved_microusd >= 0", name="ck_user_budget_reserved_nonnegative"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    monthly_limit_microusd: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    reserved_microusd: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class BudgetReservation(Base):
+    """One maximum-cost reservation per generation job."""
+    __tablename__ = "budget_reservations"
+    __table_args__ = (
+        UniqueConstraint("generation_job_id", name="uq_budget_reservation_job"),
+        CheckConstraint("reserved_microusd >= 0", name="ck_budget_reservation_nonnegative"),
+        CheckConstraint("actual_cost_microusd IS NULL OR actual_cost_microusd >= 0", name="ck_budget_actual_nonnegative"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    generation_job_id: Mapped[str] = mapped_column(ForeignKey("generation_jobs.id", ondelete="CASCADE"), nullable=False, index=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    provider_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    reserved_microusd: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    actual_cost_microusd: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="reserved")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
