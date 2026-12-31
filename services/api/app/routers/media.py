@@ -234,6 +234,10 @@ async def burn_subtitles(
         db.rollback()
         output_path.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail="ساخت خروجی ناموفق بود؛ فایل ورودی و فونت را بررسی کنید.") from exc
+    except BaseException:
+        db.rollback()
+        output_path.unlink(missing_ok=True)
+        raise
     finally:
         srt_path.unlink(missing_ok=True)
 
