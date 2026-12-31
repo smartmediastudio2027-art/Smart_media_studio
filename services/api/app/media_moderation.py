@@ -50,6 +50,10 @@ def scan_media(
         raise ValueError("threshold must be between zero and one.")
     if not 1 <= max_frames <= 120 or not 1 <= max_duration_seconds <= 600:
         raise ValueError("scan resource limits are outside the supported range.")
+    if not 1 <= timeout_seconds <= 90:
+        raise ValueError("timeout_seconds must be between 1 and 90.")
+    if not 1 <= max_bytes <= 50 * 1024 * 1024:
+        raise ValueError("max_bytes must be between 1 byte and 50 MiB.")
     if classifier is None:
         return {
             "status": "blocked_unavailable", "allowed": False,
@@ -64,6 +68,7 @@ def scan_media(
             _run([
                 "ffmpeg", "-hide_banner", "-nostdin", "-v", "error",
                 "-xerror", "-err_detect", "explode", "-threads", "1",
+                "-filter_threads", "1", "-max_pixels", "16777216",
                 "-i", str(path), "-map", "0:v:0", "-frames:v", "1",
                 "-vf", "scale='min(1280,iw)':-2", "-q:v", "5",
                 str(frame_paths[0]),
@@ -73,6 +78,7 @@ def scan_media(
             _run([
                 "ffmpeg", "-hide_banner", "-nostdin", "-v", "error",
                 "-xerror", "-err_detect", "explode", "-threads", "1",
+                "-filter_threads", "1", "-max_pixels", "16777216",
                 "-i", str(path), "-map", "0:v:0",
                 "-t", str(max_duration_seconds), "-vf",
                 "fps=1,scale='min(1280,iw)':-2",
