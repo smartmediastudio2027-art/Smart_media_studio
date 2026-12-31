@@ -110,6 +110,7 @@ class GenerationOrchestrator:
                         reserved = True
 
                     started = time.monotonic()
+                    outcome_event_recorded = False
                     await _emit_event(event_callback, {
                         "provider_id": provider_id, "event_type": "attempt_started",
                         "attempt_number": attempt_number,
@@ -124,6 +125,7 @@ class GenerationOrchestrator:
                             "attempt_number": attempt_number, "duration_ms": duration_ms,
                             "error_type": type(exc).__name__,
                         })
+                        outcome_event_recorded = True
                         raise ProviderOutcomeUnknownError(
                             "Provider submission timed out; acceptance is unknown, so automatic failover is unsafe."
                         ) from exc
@@ -171,10 +173,11 @@ class GenerationOrchestrator:
                         await release_budget(provider_id)
                     raise
                 except ProviderOutcomeUnknownError as exc:
-                    await _emit_event(event_callback, {
-                        "provider_id": provider_id, "event_type": "outcome_unknown",
-                        "attempt_number": attempt_number, "error_type": type(exc).__name__,
-                    })
+                    if not outcome_event_recorded:
+                        await _emit_event(event_callback, {
+                            "provider_id": provider_id, "event_type": "outcome_unknown",
+                            "attempt_number": attempt_number, "error_type": type(exc).__name__,
+                        })
                     raise
             if budget_denied and not isinstance(last_error, (ProviderUnavailableError, ConnectionError)):
                 raise ProviderRejectedError(f"Monthly budget denied paid dispatch: {last_error}")
