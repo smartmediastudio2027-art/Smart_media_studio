@@ -1,12 +1,14 @@
 """Allowlisted provider registry with explicit primary/standby capacity."""
+from app.config import settings
 from app.providers.base import GenerationProvider, Modality, ProviderDescriptor
 
 MAX_PRIMARY_PROVIDERS = 5
 MAX_STANDBY_PROVIDERS = 7
 
 class ProviderRegistry:
-    def __init__(self) -> None:
+    def __init__(self, *, allow_paid_providers: bool | None = None) -> None:
         self._providers: dict[str, GenerationProvider] = {}
+        self.allow_paid_providers = settings.allow_paid_providers if allow_paid_providers is None else allow_paid_providers
 
     def register(self, provider: GenerationProvider) -> None:
         descriptor = provider.descriptor
@@ -14,6 +16,12 @@ class ProviderRegistry:
             raise ValueError("Provider ID must be non-empty and unique.")
         if not descriptor.enabled:
             raise ValueError("A disabled provider cannot be registered for execution.")
+        if not descriptor.commercial_use_verified:
+            raise ValueError("Provider commercial-use terms must be verified before registration.")
+        if descriptor.pricing_model == "unknown":
+            raise ValueError("Provider pricing must be verified before registration.")
+        if descriptor.pricing_model != "free" and not self.allow_paid_providers:
+            raise ValueError("Paid providers are disabled by the global spending safety switch.")
         primary_count = sum(p.descriptor.tier == "primary" for p in self._providers.values())
         standby_count = len(self._providers) - primary_count
         if descriptor.tier == "primary" and primary_count >= MAX_PRIMARY_PROVIDERS:
