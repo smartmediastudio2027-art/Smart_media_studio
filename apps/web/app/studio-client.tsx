@@ -6,6 +6,7 @@ import { getMessages } from "../lib/i18n/messages";
 import { useLocale } from "../lib/i18n/use-locale";
 import GuidePanel from "./guide-panel";
 import EngineStatusPanel from "./engine-status-panel";
+import BudgetPanel from "./budget-panel";
 
 type User = { id: string; email: string; created_at: string };
 type Project = { id: string; name: string; description: string; content_language: Locale; voice_language: Locale; subtitle_language: Locale; created_at: string; updated_at: string };
@@ -205,6 +206,7 @@ export default function StudioClient() {
         <div><p className="eyebrow">{t.yourWorkspace}</p><h2>{t.welcome}</h2><p className="muted">{user.email}</p></div>
         <button className="secondary-button" type="button" onClick={logout}>{t.logout}</button>
       </div>
+      <BudgetPanel locale={locale} />
       <form className="project-form" data-guide="project-form" onSubmit={createProject}>
         <h3>{t.newProject}</h3>
         <label htmlFor="project-name">{t.projectName}</label>
