@@ -4,7 +4,9 @@ import subprocess
 import pytest
 from pydantic import ValidationError
 
-from app.quality_control import QualityInput, evaluate_quality, probe_media
+from app.quality_control import (
+    QualityInput, analyze_media_signals, evaluate_quality, probe_media,
+)
 
 
 def test_vertical_video_preflight_flags_low_resolution_and_bad_audio():
@@ -40,8 +42,7 @@ def test_horizontal_video_is_flagged_for_vertical_delivery():
     result = evaluate_quality(QualityInput(
         modality="video", width=1920, height=1080, duration_seconds=15,
     ))
-    vertical = next(item for item in result["checks"] if item["code"] == "vertical_format")
-    assert vertical["passed"] is False
+    assert next(x for x in result["checks"] if x["code"] == "vertical_format")["passed"] is False
 
 
 def test_probe_extracts_video_stream_metadata(monkeypatch, tmp_path):
@@ -63,8 +64,33 @@ def test_probe_extracts_video_stream_metadata(monkeypatch, tmp_path):
 def test_probe_rejects_timeout(monkeypatch, tmp_path):
     media = tmp_path / "clip.mp4"
     media.write_bytes(b"fake")
-    def timeout(*args, **kwargs):
-        raise subprocess.TimeoutExpired(args[0], 10)
-    monkeypatch.setattr("app.quality_control.subprocess.run", timeout)
+    monkeypatch.setattr("app.quality_control.subprocess.run",
+                        lambda *a, **k: (_ for _ in ()).throw(subprocess.TimeoutExpired(a[0], 10)))
     with pytest.raises(ValueError):
         probe_media(media, "video")
+
+
+def test_signal_analysis_parses_black_silence_and_peak(monkeypatch, tmp_path):
+    media = tmp_path / "clip.mp4"
+    media.write_bytes(b"fake")
+    log = "black_duration:1.0\nsilence_duration: 2.0\nmax_volume: -2.5 dB\n"
+    monkeypatch.setattr("app.quality_control._run", lambda *a, **k: log)
+    result = analyze_media_signals(media, "video", 10)
+    assert result["checks"]["black_frame_percent"] == 10
+    assert result["checks"]["silence_percent"] == 20
+    assert result["checks"]["audio_peak_dbfs"] == -2.5
+    assert result["coverage_percent"] == 100
+
+
+def test_long_media_signal_analysis_is_capped_to_ten_minutes(monkeypatch, tmp_path):
+    media = tmp_path / "clip.mp4"
+    media.write_bytes(b"fake")
+    command_seen = {}
+    def fake_run(command, **kwargs):
+        command_seen["command"] = command
+        return ""
+    monkeypatch.setattr("app.quality_control._run", fake_run)
+    report = analyze_media_signals(media, "audio", 3600)
+    assert "-t" in command_seen["command"]
+    assert command_seen["command"][command_seen["command"].index("-t") + 1] == "600.000"
+    assert report["coverage_percent"] < 20
