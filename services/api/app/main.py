@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
-from app.routers import auth, capabilities, media, projects
+from app.routers import auth, capabilities, generation, media, projects
 
 app = FastAPI(
     title=settings.app_name,
@@ -39,6 +39,7 @@ app.include_router(auth.router, prefix=settings.api_prefix)
 app.include_router(projects.router, prefix=settings.api_prefix)
 app.include_router(media.router, prefix=settings.api_prefix)
 app.include_router(capabilities.router, prefix=settings.api_prefix)
+app.include_router(generation.router, prefix=settings.api_prefix)
 
 
 @app.get("/", tags=["system"])
