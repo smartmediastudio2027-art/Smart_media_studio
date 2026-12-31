@@ -27,6 +27,8 @@ _LANGUAGE_NAMES = {
 
 
 class OllamaTextProvider:
+    health_check_non_billable = True
+
     def __init__(
         self,
         *,
