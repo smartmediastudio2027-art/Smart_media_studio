@@ -5,7 +5,13 @@ services:
     environment:
       APP_ENV: development
       CORS_ORIGINS: http://localhost:3000
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
+      DATABASE_URL: postgresql+psycopg://smart_media:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/smart_media_studio
+      REDIS_URL: redis://redis:6379/0
     ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
   web:
     build: { context: ./apps/web }
@@ -18,7 +24,7 @@ services:
     environment:
       POSTGRES_DB: smart_media_studio
       POSTGRES_USER: smart_media
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_only_change_me}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes: [postgres_data:/var/lib/postgresql/data]
     ports: ["127.0.0.1:5432:5432"]
     healthcheck:
