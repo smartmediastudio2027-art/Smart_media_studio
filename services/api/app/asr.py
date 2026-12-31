@@ -5,7 +5,6 @@ downloaded at runtime and this feature is disabled unless explicitly enabled.
 """
 import asyncio
 import json
-import re
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -34,6 +33,8 @@ def _timestamp_seconds(value: str) -> float:
 
 def parse_whisper_json(payload: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
     """Parse whisper.cpp JSON without trusting any model-generated paths."""
+    if not isinstance(payload, dict):
+        raise ValueError("ASR JSON root must be an object")
     raw_segments = payload.get("transcription")
     if not isinstance(raw_segments, list):
         raw_segments = payload.get("segments", [])
