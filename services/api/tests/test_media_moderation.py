@@ -77,7 +77,7 @@ def test_classifier_failure_fails_closed(tmp_path, monkeypatch):
 def test_image_scan_blocks_high_score(tmp_path, monkeypatch):
     media = tmp_path / "image.png"
     media.write_bytes(b"image")
-    monkeypatch.setattr("app.media_moderation._run", lambda *a, **k: None)
+    monkeypatch.setattr("app.media_moderation._run", fake_image_decode)
     result = scan_media(media, "image", UnsafeClassifier())
     assert result["allowed"] is False
     assert result["status"] == "blocked"
@@ -87,7 +87,7 @@ def test_image_scan_blocks_high_score(tmp_path, monkeypatch):
 def test_image_scan_reports_no_flag_without_claiming_verified(tmp_path, monkeypatch):
     media = tmp_path / "image.png"
     media.write_bytes(b"image")
-    monkeypatch.setattr("app.media_moderation._run", lambda *a, **k: None)
+    monkeypatch.setattr("app.media_moderation._run", fake_image_decode)
     result = scan_media(media, "image", SafeClassifier())
     assert result["allowed"] is True
     assert result["status"] == "screened_no_flag"
@@ -129,7 +129,7 @@ def test_rejects_unbounded_timeout_and_size_configuration(tmp_path):
 def test_score_at_threshold_is_blocked(tmp_path, monkeypatch):
     media = tmp_path / "image.png"
     media.write_bytes(b"image")
-    monkeypatch.setattr("app.media_moderation._run", lambda *a, **k: None)
+    monkeypatch.setattr("app.media_moderation._run", fake_image_decode)
     class ThresholdClassifier:
         def predict_unsafe_score(self, image_path):
             return 0.5
