@@ -14,6 +14,12 @@ class Settings(BaseSettings):
     media_storage_path: str = "./data/media"
     media_max_bytes: int = 52428800
     allow_paid_providers: bool = False
+    # Local ASR is opt-in. No model weights or hosted API are downloaded/used by default.
+    asr_enabled: bool = False
+    asr_binary_path: str = "whisper-cli"
+    asr_model_path: str = ""
+    asr_timeout_seconds: int = 600
+    asr_max_duration_seconds: int = 600
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
