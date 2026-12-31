@@ -354,4 +354,4 @@ def test_burn_subtitles_rejects_cues_outside_video_duration(client, monkeypatch,
         json={"cues": [{"start_seconds": 2, "end_seconds": 4, "text": "too late"}]},
     )
     assert response.status_code == 422
-    assert len(list(tmp_path.glob("*.mp4"))) == 1
+    assert len(list(tmp_path.iterdir())) == 1  # Only the original uploaded asset remains.
