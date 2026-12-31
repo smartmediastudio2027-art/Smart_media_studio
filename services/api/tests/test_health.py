@@ -1,3 +1,4 @@
+from app.config import settings
 
 def test_health_endpoint_returns_ok(client):
     response = client.get("/api/v1/health")
