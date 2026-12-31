@@ -1,0 +1,15 @@
+import type { MetadataRoute } from "next";
+
+export default function manifest(): MetadataRoute.Manifest {
+  return {
+    name: "استودیوی هوشمند چندرسانه‌ای",
+    short_name: "استودیو هوشمند",
+    description: "استودیوی چندرسانه‌ای با پشتیبانی از کار آفلاین",
+    start_url: "/",
+    display: "standalone",
+    background_color: "#0b1020",
+    theme_color: "#0b1020",
+    lang: "fa",
+    dir: "rtl",
+  };
+}
