@@ -12,7 +12,7 @@ from app.config import settings
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import MediaAsset, User
-from app.quality_control import probe_media
+from app.quality_control import probe_media, verify_media_integrity
 from app.rate_limit import enforce_rate_limit
 from app.storage_quota import enforce_storage_quota
 from app.subtitle_render import build_srt, render_subtitles
@@ -251,6 +251,8 @@ async def burn_subtitles(
             and (rendered.width != measured.width or rendered.height != measured.height)
         ):
             raise RuntimeError("Rendered video dimensions do not match the source.")
+        # Probe metadata alone can miss truncated or undecodable media streams.
+        await asyncio.to_thread(verify_media_integrity, output_path, "video", rendered_duration)
 
         enforce_storage_quota(db, user.id, output_size)
         result = MediaAsset(
