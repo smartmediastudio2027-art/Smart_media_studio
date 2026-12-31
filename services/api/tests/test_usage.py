@@ -227,6 +227,15 @@ def test_invalid_usage_rolls_back_job_completion(client):
                 provider_id="verified-free-test-provider",
                 usage_cost_microusd=-1,
             )
+        with pytest.raises(ValueError, match="Valid provider"):
+            finish_job(
+                db,
+                job_id,
+                "usage-rollback-worker",
+                succeeded=True,
+                provider_id="p" * 81,
+                usage_cost_microusd=1,
+            )
         job = db.get(GenerationJob, job_id)
         assert job.status == "running"
         assert job.claimed_by == "usage-rollback-worker"
