@@ -14,6 +14,7 @@ type User = { id: string; email: string; created_at: string };
 type Project = { id: string; name: string; description: string; content_language: Locale; voice_language: Locale; subtitle_language: Locale; created_at: string; updated_at: string };
 type MediaAsset = { id: string; filename: string; mime_type: string; size_bytes: number; created_at: string };
 type ApiError = { detail?: string };
+type AssetHealth = { status?: string; score?: number; file_integrity?: { passed: boolean; method: string; coverage_percent: number }; checks?: Array<{ code: string; passed: boolean; message: string }> };
 
 export default function StudioClient() {
   const [user, setUser] = useState<User | null>(null);
@@ -24,6 +25,8 @@ export default function StudioClient() {
   const t = getMessages(locale);
   const [projects, setProjects] = useState<Project[]>([]);
   const [media, setMedia] = useState<MediaAsset[]>([]);
+  const [healthReports, setHealthReports] = useState<Record<string, AssetHealth>>({});
+  const [checkingAsset, setCheckingAsset] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [projectName, setProjectName] = useState("");
@@ -151,6 +154,24 @@ export default function StudioClient() {
     finally { setBusy(false); }
   }
 
+
+  async function checkMediaHealth(id: string) {
+    setCheckingAsset(id);
+    try {
+      const response = await fetch("/api/quality/assets/" + id, { method: "POST", cache: "no-store" });
+      const data = await response.json() as AssetHealth & ApiError;
+      if (!response.ok) {
+        setMessage(data.detail ?? t.healthError);
+        return;
+      }
+      setHealthReports((current) => ({ ...current, [id]: data }));
+    } catch {
+      setMessage(t.healthError);
+    } finally {
+      setCheckingAsset(null);
+    }
+  }
+
   async function deleteMedia(id: string) {
     if (!window.confirm(t.deleteFileConfirm)) return;
     const response = await fetch("/api/media/" + id, { method: "DELETE" });
@@ -250,7 +271,7 @@ export default function StudioClient() {
       </div>
       {media.length ? <div className="media-list">{media.map((asset) => <article className="media-card" key={asset.id}>
         <div className="media-meta"><h3>{asset.filename}</h3><p>{asset.mime_type} · {(asset.size_bytes / 1024 / 1024).toFixed(2)} MB</p></div>
-        <div className="media-actions"><a href={"/api/media/" + asset.id + "/download"}>{t.download}</a><button className="danger-button" type="button" onClick={() => deleteMedia(asset.id)}>{t.delete}</button></div>
+        <div className="media-actions"><a href={"/api/media/" + asset.id + "/download"}>{t.download}</a><button className="secondary-button" type="button" disabled={checkingAsset === asset.id} onClick={() => void checkMediaHealth(asset.id)}>{checkingAsset === asset.id ? t.healthChecking : t.healthCheck}</button><button className="danger-button" type="button" onClick={() => deleteMedia(asset.id)}>{t.delete}</button></div>{healthReports[asset.id] && <p className="asset-health-result" role="status">{healthReports[asset.id].file_integrity?.passed ? t.healthPassed : t.healthFailed} · {healthReports[asset.id].score ?? 0}/100 · {healthReports[asset.id].file_integrity?.coverage_percent ?? 0}%</p>}
       </article>)}</div> : <p className="empty-state">{t.emptyMedia}</p>}
       <SpeechTranscriptionPanel locale={locale} media={media} />
       {message && <p className="notice" role="status">{message}</p>}
