@@ -227,7 +227,7 @@ def test_media_cleanup_removes_only_old_unreferenced_uuid_files(client, tmp_path
     from app.storage_maintenance import cleanup_media_storage
     from conftest import TestingSession
 
-    token = register_and_login(client, "media-cleanup@example.com")
+    register_and_login(client, "media-cleanup@example.com")
     db = TestingSession()
     try:
         owner = db.query(User).filter_by(email="media-cleanup@example.com").one()
@@ -273,7 +273,7 @@ def test_media_cleanup_dry_run_and_minimum_grace_period(client, tmp_path):
     from app.storage_maintenance import cleanup_media_storage
     from conftest import TestingSession
 
-    token = register_and_login(client, "media-cleanup-dry@example.com")
+    register_and_login(client, "media-cleanup-dry@example.com")
     path = tmp_path / ("e" * 32 + ".mp4")
     path.write_bytes(b"dry-run")
     old = time.time() - 90000
