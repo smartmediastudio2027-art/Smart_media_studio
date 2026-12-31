@@ -12,7 +12,7 @@ import uuid
 from sqlalchemy import select
 
 from app.db import SessionLocal
-from app.job_queue import claim_next_job, finish_job, recover_expired_jobs, retry_job
+from app.job_queue import claim_next_job, finish_job, recover_expired_jobs, renew_lease, retry_job
 from app.models import GenerationJob
 from app.providers.base import (
     GenerationRequest,
@@ -30,6 +30,33 @@ POLL_SECONDS = max(1, int(os.getenv("WORKER_POLL_SECONDS", "5")))
 LEASE_SECONDS = max(30, int(os.getenv("WORKER_LEASE_SECONDS", "120")))
 MAX_ATTEMPTS = max(1, int(os.getenv("WORKER_MAX_ATTEMPTS", "3")))
 orchestrator = GenerationOrchestrator(provider_registry)
+
+
+def _renew_job_lease(job_id: str) -> bool:
+    with SessionLocal() as db:
+        return renew_lease(db, job_id, WORKER_ID, lease_seconds=LEASE_SECONDS)
+
+
+async def _lease_heartbeat(
+    job_id: str,
+    stop: asyncio.Event,
+    lost: asyncio.Event,
+    *,
+    interval_seconds: float | None = None,
+) -> None:
+    """Keep long provider calls leased; stop acting if ownership is lost."""
+    interval = interval_seconds or max(5, LEASE_SECONDS / 3)
+    while not stop.is_set():
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=interval)
+            return
+        except TimeoutError:
+            pass
+        renewed = await asyncio.to_thread(_renew_job_lease, job_id)
+        if not renewed:
+            lost.set()
+            logger.error("Worker %s lost lease for job %s", WORKER_ID, job_id)
+            return
 
 
 def _eligible_job_id() -> str | None:
@@ -67,21 +94,30 @@ async def process_one_job() -> bool:
             output_format=job.output_format,
         )
 
+    heartbeat_stop = asyncio.Event()
+    lease_lost = asyncio.Event()
+    heartbeat_task = asyncio.create_task(_lease_heartbeat(job_id, heartbeat_stop, lease_lost))
     try:
         result = await orchestrator.submit(request)
     except ProviderOutcomeUnknownError as exc:
         # A provider may have accepted the request. Never retry or fail over
         # automatically because that could create duplicate paid work.
+        if lease_lost.is_set():
+            return True
         with SessionLocal() as db:
             finish_job(db, job_id, WORKER_ID, succeeded=False, error=f"Outcome unknown; manual reconciliation required: {exc}")
         logger.exception("Provider outcome unknown for job %s; automatic retry suppressed", job_id)
         return True
     except ProviderRejectedError as exc:
+        if lease_lost.is_set():
+            return True
         with SessionLocal() as db:
             finish_job(db, job_id, WORKER_ID, succeeded=False, error=str(exc))
         logger.warning("Provider rejected job %s", job_id)
         return True
     except (ProviderUnavailableError, ConnectionError) as exc:
+        if lease_lost.is_set():
+            return True
         with SessionLocal() as db:
             retry_job(db, job_id, WORKER_ID, max_attempts=MAX_ATTEMPTS, error=str(exc))
         logger.warning("Provider temporarily unavailable for job %s", job_id)
@@ -90,9 +126,18 @@ async def process_one_job() -> bool:
         # Leave the lease intact; recovery will safely requeue it after expiry.
         raise
     except Exception as exc:
+        if lease_lost.is_set():
+            return True
         with SessionLocal() as db:
             retry_job(db, job_id, WORKER_ID, max_attempts=MAX_ATTEMPTS, error=f"Unexpected worker error: {type(exc).__name__}")
         logger.exception("Unexpected worker error for job %s", job_id)
+        return True
+
+    finally:
+        heartbeat_stop.set()
+        await heartbeat_task
+
+    if lease_lost.is_set():
         return True
 
     with SessionLocal() as db:
