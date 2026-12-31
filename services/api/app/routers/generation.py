@@ -1,0 +1,86 @@
+"""Authenticated, idempotent generation request intake.
+
+Jobs remain queued until a real provider adapter and durable worker are connected.
+"""
+import hashlib
+import json
+
+from fastapi import APIRouter, Depends, Header, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.dependencies import get_current_user
+from app.models import GenerationJob, Project, User
+from app.schemas import GenerationJobCreate, GenerationJobPublic
+
+router = APIRouter(prefix="/generation-jobs", tags=["generation"])
+
+
+def _fingerprint(payload: GenerationJobCreate) -> str:
+    canonical = json.dumps(payload.model_dump(mode="json"), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+@router.post("", response_model=GenerationJobPublic, status_code=status.HTTP_202_ACCEPTED)
+def create_generation_job(
+    payload: GenerationJobCreate,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=128),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> GenerationJob:
+    project = db.scalar(select(Project).where(Project.id == payload.project_id, Project.owner_id == user.id))
+    if project is None:
+        raise HTTPException(status_code=404, detail="پروژه پیدا نشد.")
+
+    fingerprint = _fingerprint(payload)
+    existing = db.scalar(select(GenerationJob).where(
+        GenerationJob.owner_id == user.id,
+        GenerationJob.idempotency_key == idempotency_key,
+    ))
+    if existing is not None:
+        if existing.request_fingerprint != fingerprint:
+            raise HTTPException(status_code=409, detail="این کلید قبلاً برای درخواست دیگری استفاده شده است.")
+        return existing
+
+    job = GenerationJob(
+        owner_id=user.id,
+        project_id=project.id,
+        idempotency_key=idempotency_key,
+        request_fingerprint=fingerprint,
+        modality=payload.modality,
+        prompt=payload.prompt,
+        language=payload.language,
+        output_format=payload.output_format,
+        status="queued",
+    )
+    db.add(job)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raced = db.scalar(select(GenerationJob).where(
+            GenerationJob.owner_id == user.id,
+            GenerationJob.idempotency_key == idempotency_key,
+        ))
+        if raced is None or raced.request_fingerprint != fingerprint:
+            raise HTTPException(status_code=409, detail="کلید تکراری با درخواست متفاوت ثبت شده است.")
+        return raced
+    db.refresh(job)
+    return job
+
+
+@router.get("", response_model=list[GenerationJobPublic])
+def list_generation_jobs(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return list(db.scalars(
+        select(GenerationJob).where(GenerationJob.owner_id == user.id).order_by(GenerationJob.created_at.desc()).limit(100)
+    ))
+
+
+@router.get("/{job_id}", response_model=GenerationJobPublic)
+def get_generation_job(job_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    job = db.scalar(select(GenerationJob).where(GenerationJob.id == job_id, GenerationJob.owner_id == user.id))
+    if job is None:
+        raise HTTPException(status_code=404, detail="درخواست تولید پیدا نشد.")
+    return job
