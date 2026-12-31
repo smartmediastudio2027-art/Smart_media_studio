@@ -49,7 +49,8 @@ def get_provider_capabilities() -> dict:
             "max_concurrent_generation_jobs": 5,
         },
         "failover": {
-            "enabled_in_orchestrator": True,
+            "implemented_in_code": True,
+            "connected_to_generation_jobs": False,
             "policy": "primary providers first; transient failures move to standby; rejected or unsafe requests are not retried",
             "circuit_breaker": {"failure_threshold": 2, "cooldown_seconds": 60},
         },
