@@ -9,6 +9,7 @@ import EngineStatusPanel from "./engine-status-panel";
 import BudgetPanel from "./budget-panel";
 import SpeechTranscriptionPanel from "./speech-transcription-panel";
 import GenerationPanel from "./generation-panel";
+import ProviderMetricsPanel from "./provider-metrics-panel";
 
 type User = { id: string; email: string; created_at: string };
 type Project = { id: string; name: string; description: string; content_language: Locale; voice_language: Locale; subtitle_language: Locale; created_at: string; updated_at: string };
@@ -230,6 +231,7 @@ export default function StudioClient() {
         <button className="secondary-button" type="button" onClick={logout}>{t.logout}</button>
       </div>
       <BudgetPanel locale={locale} />
+      <ProviderMetricsPanel locale={locale} />
       <GenerationPanel locale={locale} projects={projects} />
       <form className="project-form" data-guide="project-form" onSubmit={createProject}>
         <h3>{t.newProject}</h3>
