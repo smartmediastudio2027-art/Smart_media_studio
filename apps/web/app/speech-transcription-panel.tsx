@@ -18,21 +18,22 @@ type SpeechResult = {
   estimated_words_per_minute?: number;
   engine?: string;
   notice?: string;
+  duration_seconds?: number;
   checks?: Array<{ code: string; passed: boolean; message: string }>;
   segments?: Array<{ start_seconds: number; end_seconds: number; text: string }>;
 };
 
 const copy: Record<Locale, {
-  title: string; intro: string; choose: string; run: string; running: string; segments: string;
+  title: string; intro: string; choose: string; run: string; running: string; segments: string; editTranscript: string; reviewTranscript: string; reviewing: string;
   noAudio: string; selectAudio: string; transcript: string; speed: string;
   pass: string; review: string; notice: string; error: string;
 }> = {
-  fa: { title: "تبدیل گفتار فارسی به متن", segments: "قطعه‌های زمان‌بندی‌شده", intro: "فایل صوتی بارگذاری‌شده را با موتور محلی بررسی کنید؛ نتیجه خودکار است و نیاز به بازبینی دارد.", choose: "انتخاب فایل صوتی", run: "تبدیل و ارزیابی", running: "در حال پردازش…", noAudio: "ابتدا یک فایل صوتی بارگذاری کنید.", selectAudio: "یک فایل صوتی انتخاب کنید", transcript: "متن تشخیص‌داده‌شده", speed: "سرعت گفتار تخمینی", pass: "بررسی اولیه مناسب", review: "نیازمند بازبینی", notice: "تشخیص خودکار ممکن است اشتباه داشته باشد؛ به‌ویژه نام‌ها و اصطلاحات حقوقی را کنترل کنید.", error: "پردازش انجام نشد." },
-  en: { title: "Persian speech to text", segments: "Timestamped segments", intro: "Transcribe an uploaded audio file locally. Automatic results require review.", choose: "Choose audio", run: "Transcribe and check", running: "Processing…", noAudio: "Upload an audio file first.", selectAudio: "Select an audio file", transcript: "Recognized transcript", speed: "Estimated speech rate", pass: "Initial checks passed", review: "Review required", notice: "Automatic transcription can be wrong. Check names and specialist terms.", error: "Processing failed." },
-  ar: { title: "تحويل الكلام الفارسي إلى نص", segments: "المقاطع مع التوقيت", intro: "حوّل ملفاً صوتياً مرفوعاً محلياً؛ النتيجة الآلية تحتاج إلى مراجعة.", choose: "اختر ملفاً صوتياً", run: "تحويل وفحص", running: "جارٍ المعالجة…", noAudio: "ارفع ملفاً صوتياً أولاً.", selectAudio: "اختر ملفاً صوتياً", transcript: "النص المتعرّف عليه", speed: "سرعة الكلام المقدّرة", pass: "اجتاز الفحص الأولي", review: "يتطلب المراجعة", notice: "قد يحتوي التفريغ الآلي على أخطاء؛ راجع الأسماء والمصطلحات.", error: "فشلت المعالجة." },
-  tr: { title: "Farsça konuşmayı metne çevir", segments: "Zaman damgalı bölümler", intro: "Yüklenen ses dosyasını yerel olarak yazıya dökün. Otomatik sonuç gözden geçirilmelidir.", choose: "Ses dosyası seç", run: "Dönüştür ve denetle", running: "İşleniyor…", noAudio: "Önce bir ses dosyası yükleyin.", selectAudio: "Bir ses dosyası seçin", transcript: "Tanınan metin", speed: "Tahmini konuşma hızı", pass: "İlk kontroller başarılı", review: "İnceleme gerekli", notice: "Otomatik döküm hatalı olabilir; adları ve terimleri kontrol edin.", error: "İşlem başarısız." },
-  de: { title: "Persische Sprache zu Text", segments: "Zeitmarkierte Abschnitte", intro: "Eine hochgeladene Audiodatei lokal transkribieren. Automatische Ergebnisse müssen geprüft werden.", choose: "Audiodatei wählen", run: "Transkribieren und prüfen", running: "Wird verarbeitet…", noAudio: "Bitte zuerst eine Audiodatei hochladen.", selectAudio: "Audiodatei auswählen", transcript: "Erkannter Text", speed: "Geschätzte Sprechgeschwindigkeit", pass: "Erste Prüfung bestanden", review: "Überprüfung erforderlich", notice: "Automatische Transkription kann Fehler enthalten. Namen und Fachbegriffe prüfen.", error: "Verarbeitung fehlgeschlagen." },
-  fr: { title: "Transcription du persan", segments: "Segments horodatés", intro: "Transcrivez localement un fichier audio envoyé. Le résultat automatique doit être vérifié.", choose: "Choisir un fichier audio", run: "Transcrire et vérifier", running: "Traitement…", noAudio: "Veuillez d’abord importer un fichier audio.", selectAudio: "Sélectionner un fichier audio", transcript: "Texte reconnu", speed: "Débit estimé", pass: "Contrôle initial réussi", review: "Vérification nécessaire", notice: "La transcription automatique peut comporter des erreurs. Vérifiez les noms et les termes.", error: "Échec du traitement." },
+  fa: { title: "تبدیل گفتار فارسی به متن", segments: "قطعه‌های زمان‌بندی‌شده", editTranscript: "متن را در صورت نیاز اصلاح کنید", reviewTranscript: "ارزیابی متن اصلاح‌شده", reviewing: "در حال ارزیابی…", intro: "فایل صوتی بارگذاری‌شده را با موتور محلی بررسی کنید؛ نتیجه خودکار است و نیاز به بازبینی دارد.", choose: "انتخاب فایل صوتی", run: "تبدیل و ارزیابی", running: "در حال پردازش…", noAudio: "ابتدا یک فایل صوتی بارگذاری کنید.", selectAudio: "یک فایل صوتی انتخاب کنید", transcript: "متن تشخیص‌داده‌شده", speed: "سرعت گفتار تخمینی", pass: "بررسی اولیه مناسب", review: "نیازمند بازبینی", notice: "تشخیص خودکار ممکن است اشتباه داشته باشد؛ به‌ویژه نام‌ها و اصطلاحات حقوقی را کنترل کنید.", error: "پردازش انجام نشد." },
+  en: { title: "Persian speech to text", segments: "Timestamped segments", editTranscript: "Edit the transcript if needed", reviewTranscript: "Evaluate corrected transcript", reviewing: "Evaluating…", intro: "Transcribe an uploaded audio file locally. Automatic results require review.", choose: "Choose audio", run: "Transcribe and check", running: "Processing…", noAudio: "Upload an audio file first.", selectAudio: "Select an audio file", transcript: "Recognized transcript", speed: "Estimated speech rate", pass: "Initial checks passed", review: "Review required", notice: "Automatic transcription can be wrong. Check names and specialist terms.", error: "Processing failed." },
+  ar: { title: "تحويل الكلام الفارسي إلى نص", segments: "المقاطع مع التوقيت", editTranscript: "عدّل النص عند الحاجة", reviewTranscript: "تقييم النص المصحح", reviewing: "جارٍ التقييم…", intro: "حوّل ملفاً صوتياً مرفوعاً محلياً؛ النتيجة الآلية تحتاج إلى مراجعة.", choose: "اختر ملفاً صوتياً", run: "تحويل وفحص", running: "جارٍ المعالجة…", noAudio: "ارفع ملفاً صوتياً أولاً.", selectAudio: "اختر ملفاً صوتياً", transcript: "النص المتعرّف عليه", speed: "سرعة الكلام المقدّرة", pass: "اجتاز الفحص الأولي", review: "يتطلب المراجعة", notice: "قد يحتوي التفريغ الآلي على أخطاء؛ راجع الأسماء والمصطلحات.", error: "فشلت المعالجة." },
+  tr: { title: "Farsça konuşmayı metne çevir", segments: "Zaman damgalı bölümler", editTranscript: "Gerekirse metni düzenleyin", reviewTranscript: "Düzeltilmiş metni değerlendir", reviewing: "Değerlendiriliyor…", intro: "Yüklenen ses dosyasını yerel olarak yazıya dökün. Otomatik sonuç gözden geçirilmelidir.", choose: "Ses dosyası seç", run: "Dönüştür ve denetle", running: "İşleniyor…", noAudio: "Önce bir ses dosyası yükleyin.", selectAudio: "Bir ses dosyası seçin", transcript: "Tanınan metin", speed: "Tahmini konuşma hızı", pass: "İlk kontroller başarılı", review: "İnceleme gerekli", notice: "Otomatik döküm hatalı olabilir; adları ve terimleri kontrol edin.", error: "İşlem başarısız." },
+  de: { title: "Persische Sprache zu Text", segments: "Zeitmarkierte Abschnitte", editTranscript: "Text bei Bedarf bearbeiten", reviewTranscript: "Korrigierten Text prüfen", reviewing: "Wird geprüft…", intro: "Eine hochgeladene Audiodatei lokal transkribieren. Automatische Ergebnisse müssen geprüft werden.", choose: "Audiodatei wählen", run: "Transkribieren und prüfen", running: "Wird verarbeitet…", noAudio: "Bitte zuerst eine Audiodatei hochladen.", selectAudio: "Audiodatei auswählen", transcript: "Erkannter Text", speed: "Geschätzte Sprechgeschwindigkeit", pass: "Erste Prüfung bestanden", review: "Überprüfung erforderlich", notice: "Automatische Transkription kann Fehler enthalten. Namen und Fachbegriffe prüfen.", error: "Verarbeitung fehlgeschlagen." },
+  fr: { title: "Transcription du persan", segments: "Segments horodatés", editTranscript: "Modifiez le texte si nécessaire", reviewTranscript: "Évaluer le texte corrigé", reviewing: "Évaluation…", intro: "Transcrivez localement un fichier audio envoyé. Le résultat automatique doit être vérifié.", choose: "Choisir un fichier audio", run: "Transcrire et vérifier", running: "Traitement…", noAudio: "Veuillez d’abord importer un fichier audio.", selectAudio: "Sélectionner un fichier audio", transcript: "Texte reconnu", speed: "Débit estimé", pass: "Contrôle initial réussi", review: "Vérification nécessaire", notice: "La transcription automatique peut comporter des erreurs. Vérifiez les noms et les termes.", error: "Échec du traitement." },
 };
 
 export default function SpeechTranscriptionPanel({ locale, media }: { locale: Locale; media: MediaAsset[] }) {
@@ -41,7 +42,7 @@ export default function SpeechTranscriptionPanel({ locale, media }: { locale: Lo
   const [assetId, setAssetId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<SpeechResult | null>(null);
+  const [result, setResult] = useState<SpeechResult | null>(null);\n  const [draft, setDraft] = useState("");\n  const [reviewBusy, setReviewBusy] = useState(false);
 
   async function transcribe() {
     if (!assetId || busy) return;
@@ -58,11 +59,40 @@ export default function SpeechTranscriptionPanel({ locale, media }: { locale: Lo
         setError(data.detail ?? strings.error);
         return;
       }
-      setResult(data);
+      setResult(data);\n      setDraft(data.normalized_transcript ?? "");
     } catch {
       setError(strings.error);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function reviewCorrectedTranscript() {
+    if (!result?.duration_seconds || !draft.trim() || reviewBusy) return;
+    setReviewBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/quality/speech/preflight", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          transcript: draft,
+          duration_seconds: result.duration_seconds,
+          segments: result.segments ?? [],
+        }),
+      });
+      const data = await response.json() as SpeechResult;
+      if (!response.ok) {
+        setError(data.detail ?? strings.error);
+        return;
+      }
+      setResult({ ...result, ...data, segments: result.segments });
+      setDraft(data.normalized_transcript ?? draft);
+    } catch {
+      setError(strings.error);
+    } finally {
+      setReviewBusy(false);
     }
   }
 
@@ -83,7 +113,9 @@ export default function SpeechTranscriptionPanel({ locale, media }: { locale: Lo
     {result && <div className="speech-result" aria-live="polite">
       <p className="speech-result-status">{result.status === "preflight_pass" ? strings.pass : strings.review}</p>
       <h3>{strings.transcript}</h3>
-      <p className="speech-transcript" dir="rtl">{result.normalized_transcript}</p>
+      <label className="speech-edit-label" htmlFor="speech-corrected-transcript">{strings.editTranscript}</label>
+      <textarea id="speech-corrected-transcript" className="speech-edit-area" dir="rtl" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={30000} />
+      <button type="button" className="speech-review-button" disabled={!draft.trim() || reviewBusy} onClick={() => void reviewCorrectedTranscript()}>{reviewBusy ? strings.reviewing : strings.reviewTranscript}</button>
       {result.segments && result.segments.length > 0 && <div className="speech-segments">
         <h3>{strings.segments}</h3>
         <ol dir="rtl">
