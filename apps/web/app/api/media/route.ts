@@ -1,3 +1,4 @@
+import { hasSameOrigin } from "@/lib/csrf";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
@@ -21,6 +22,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  if (!hasSameOrigin(request)) return NextResponse.json({ detail: "مبدأ درخواست معتبر نیست." }, { status: 403 });
   const baseUrl = process.env.API_INTERNAL_URL;
   const token = await session();
   if (!token) return NextResponse.json({ detail: "برای بارگذاری فایل وارد شوید." }, { status: 401 });
