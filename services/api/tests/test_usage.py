@@ -139,3 +139,97 @@ def test_usage_summary_is_private_and_reports_actual_recorded_cost(client):
     assert other_response.status_code == 200
     assert other_response.json()["total_cost_microusd"] == 0
     assert other_response.json()["record_count"] == 0
+
+
+def test_job_completion_and_actual_usage_commit_atomically(client):
+    from app.job_queue import claim_next_job
+    from app.models import GenerationJob
+
+    token = register_and_login(client, "usage-atomic@example.com")
+    headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": "usage-atomic-job-0001"}
+    project = client.post(
+        "/api/v1/projects", headers=headers, json={"name": "ثبت اتمی هزینه"}
+    ).json()
+    created = client.post(
+        "/api/v1/generation-jobs",
+        headers=headers,
+        json={
+            "project_id": project["id"],
+            "modality": "image",
+            "prompt": "تصویر آزمایشی",
+            "language": "fa",
+        },
+    )
+    assert created.status_code == 202
+    job_id = created.json()["id"]
+
+    db = TestingSession()
+    try:
+        claimed = claim_next_job(db, "usage-atomic-worker")
+        assert claimed is not None and claimed.id == job_id
+        assert finish_job(
+            db,
+            job_id,
+            "usage-atomic-worker",
+            succeeded=True,
+            provider_id="verified-free-test-provider",
+            provider_job_id="atomic-provider-job-1",
+            usage_cost_microusd=87500,
+            usage_quantity=1,
+            usage_unit="image",
+        )
+        job = db.get(GenerationJob, job_id)
+        usage = db.query(UsageRecord).filter_by(generation_job_id=job_id).one()
+        assert job.status == "succeeded"
+        assert job.provider_id == "verified-free-test-provider"
+        assert usage.owner_id == job.owner_id
+        assert usage.cost_microusd == 87500
+        assert usage.quantity == 1
+        assert usage.unit == "image"
+    finally:
+        db.close()
+
+
+def test_invalid_usage_rolls_back_job_completion(client):
+    from app.job_queue import claim_next_job
+    from app.models import GenerationJob
+
+    token = register_and_login(client, "usage-atomic-rollback@example.com")
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Idempotency-Key": "usage-atomic-rollback-0001",
+    }
+    project = client.post(
+        "/api/v1/projects", headers=headers, json={"name": "آزمون بازگشت تراکنش"}
+    ).json()
+    created = client.post(
+        "/api/v1/generation-jobs",
+        headers=headers,
+        json={
+            "project_id": project["id"],
+            "modality": "image",
+            "prompt": "آزمون هزینه نامعتبر",
+            "language": "fa",
+        },
+    )
+    job_id = created.json()["id"]
+
+    db = TestingSession()
+    try:
+        claimed = claim_next_job(db, "usage-rollback-worker")
+        assert claimed is not None and claimed.id == job_id
+        with pytest.raises(ValueError, match="cannot be negative"):
+            finish_job(
+                db,
+                job_id,
+                "usage-rollback-worker",
+                succeeded=True,
+                provider_id="verified-free-test-provider",
+                usage_cost_microusd=-1,
+            )
+        job = db.get(GenerationJob, job_id)
+        assert job.status == "running"
+        assert job.claimed_by == "usage-rollback-worker"
+        assert db.query(UsageRecord).filter_by(generation_job_id=job_id).count() == 0
+    finally:
+        db.close()
