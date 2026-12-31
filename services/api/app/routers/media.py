@@ -1,8 +1,10 @@
 from pathlib import Path
 from uuid import uuid4
+import asyncio
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -10,6 +12,8 @@ from app.config import settings
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import MediaAsset, User
+from app.quality_control import probe_media
+from app.subtitle_render import build_srt, render_subtitles
 
 router = APIRouter(prefix="/media", tags=["media"])
 
@@ -19,6 +23,17 @@ ALLOWED_TYPES = {
     "audio/mpeg", "audio/wav", "audio/ogg",
 }
 CHUNK_SIZE = 1024 * 1024
+
+
+class SubtitleCueInput(BaseModel):
+    start_seconds: float = Field(ge=0, le=86400)
+    end_seconds: float = Field(gt=0, le=86400)
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class BurnSubtitlesInput(BaseModel):
+    cues: list[SubtitleCueInput] = Field(min_length=1, max_length=1000)
+
 
 
 def valid_signature(mime_type: str, header: bytes) -> bool:
@@ -153,6 +168,74 @@ def preview_media(
         content_disposition_type="inline",
         headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
     )
+
+
+@router.post("/{asset_id}/burn-subtitles", status_code=status.HTTP_201_CREATED)
+async def burn_subtitles(
+    asset_id: str,
+    payload: BurnSubtitlesInput,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Render edited Persian subtitle cues into a private MP4 using local FFmpeg."""
+    asset = db.scalar(select(MediaAsset).where(
+        MediaAsset.id == asset_id, MediaAsset.owner_id == user.id
+    ))
+    if asset is None:
+        raise HTTPException(status_code=404, detail="فایل پیدا نشد.")
+    if not asset.mime_type.startswith("video/"):
+        raise HTTPException(status_code=415, detail="فقط فایل ویدئویی قابل پردازش است.")
+
+    root = media_directory().resolve()
+    source = (root / asset.stored_filename).resolve()
+    if source.parent != root or not source.is_file():
+        raise HTTPException(status_code=404, detail="محتوای فایل در دسترس نیست.")
+
+    try:
+        srt_content = build_srt([cue.model_dump() for cue in payload.cues])
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    output_name = f"{uuid4().hex}.mp4"
+    output_path = root / output_name
+    srt_path = root / f"{uuid4().hex}.srt"
+    try:
+        measured = await asyncio.to_thread(probe_media, source, "video")
+        duration = measured.duration_seconds or 0
+        if duration <= 0 or duration > 600:
+            raise HTTPException(status_code=422, detail="مدت ویدئو باید حداکثر ۱۰ دقیقه باشد.")
+        if any(cue.end_seconds > duration + 0.05 for cue in payload.cues):
+            raise HTTPException(status_code=422, detail="زمان زیرنویس از مدت ویدئو بیشتر است.")
+        srt_path.write_text(srt_content, encoding="utf-8-sig")
+        await asyncio.to_thread(render_subtitles, source, srt_path, output_path, 600)
+        output_size = output_path.stat().st_size
+        if output_size > settings.media_max_bytes:
+            raise HTTPException(status_code=413, detail="حجم خروجی از سقف مجاز بیشتر است.")
+        result = MediaAsset(
+            owner_id=user.id,
+            original_filename=f"{Path(asset.original_filename).stem[:220]}.subtitled.mp4",
+            stored_filename=output_name,
+            mime_type="video/mp4",
+            size_bytes=output_size,
+        )
+        db.add(result)
+        db.commit()
+        db.refresh(result)
+        return public_asset(result)
+    except HTTPException:
+        db.rollback()
+        output_path.unlink(missing_ok=True)
+        raise
+    except TimeoutError as exc:
+        db.rollback()
+        output_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=504, detail="ساخت ویدئوی زیرنویس‌دار بیش از زمان مجاز طول کشید.") from exc
+    except (ValueError, RuntimeError, OSError) as exc:
+        db.rollback()
+        output_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=422, detail="ساخت خروجی ناموفق بود؛ فایل ورودی و فونت را بررسی کنید.") from exc
+    finally:
+        srt_path.unlink(missing_ok=True)
 
 
 @router.delete("/{asset_id}", status_code=status.HTTP_204_NO_CONTENT)
