@@ -234,10 +234,10 @@ def validate_generated_text(text: str, language: str) -> dict:
     checks = [
         {"code": "non_empty", "passed": True},
         {"code": "size_limit", "passed": len(encoded) <= 2_000_000},
-        {"code": "control_characters", "passed": not any(ord(ch) < 32 and ch not in "\\n\\r\\t" for ch in text)},
+        {"code": "control_characters", "passed": not any(ord(ch) < 32 and ch not in "\n\r\t" for ch in text)},
     ]
     if language == "fa":
-        checks.append({"code": "persian_script", "passed": any("\\u0600" <= ch <= "\\u06ff" for ch in text)})
+        checks.append({"code": "persian_script", "passed": any("\u0600" <= ch <= "\u06ff" for ch in text)})
     passed = all(item["passed"] for item in checks)
     return {
         "passed": passed,
