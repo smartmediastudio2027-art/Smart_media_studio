@@ -155,3 +155,49 @@ def test_verify_media_integrity_rejects_corrupt_or_truncated_stream(monkeypatch,
     monkeypatch.setattr("app.quality_control._run", fail)
     with pytest.raises(ValueError):
         verify_media_integrity(media, "video", 5)
+
+
+def test_private_asset_health_endpoint_includes_decode_integrity(client, monkeypatch, tmp_path):
+    from app.quality_control import QualityInput
+    from test_health import register_and_login
+
+    monkeypatch.setattr("app.routers.media.settings.media_storage_path", str(tmp_path))
+    monkeypatch.setattr("app.routers.quality.settings.media_storage_path", str(tmp_path))
+    monkeypatch.setattr(
+        "app.routers.quality.probe_media",
+        lambda path, modality: QualityInput(
+            modality="image", width=1080, height=1920,
+            measurement_source="external_probe",
+        ),
+    )
+    monkeypatch.setattr(
+        "app.routers.quality.verify_media_integrity",
+        lambda path, modality, duration=None: {
+            "passed": True, "method": "ffmpeg_full_decode",
+            "coverage_percent": 100, "sampled_seconds": None, "limitations": [],
+        },
+    )
+    token = register_and_login(client, "asset-health@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    uploaded = client.post(
+        "/api/v1/media",
+        headers=headers,
+        files={"file": ("portrait.png", b"\\x89PNG\\r\\n\\x1a\\nmock", "image/png")},
+    )
+    assert uploaded.status_code == 201
+
+    response = client.post(
+        f"/api/v1/quality/assets/{uploaded.json()['id']}",
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["file_integrity"]["passed"] is True
+    assert response.json()["file_integrity"]["coverage_percent"] == 100
+    assert response.json()["measurement_source"] == "external_probe"
+
+    other = register_and_login(client, "asset-health-other@example.com")
+    hidden = client.post(
+        f"/api/v1/quality/assets/{uploaded.json()['id']}",
+        headers={"Authorization": f"Bearer {other}"},
+    )
+    assert hidden.status_code == 404
