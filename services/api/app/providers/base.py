@@ -45,3 +45,6 @@ class ProviderUnavailableError(RuntimeError):
 
 class ProviderRejectedError(RuntimeError):
     """A permanent request rejection; failover must not mask it."""
+
+class ProviderOutcomeUnknownError(RuntimeError):
+    """A timed-out submission may have been accepted; automatic failover is unsafe."""
