@@ -181,9 +181,9 @@ export default function StudioClient() {
       <span className="version">{t.version}</span>
     </header>
 
-    <GuidePanel locale={locale} />
+    <GuidePanel locale={locale} isAuthenticated={Boolean(user)} />
 
-    {!user ? <section className="auth-panel">
+    {!user ? <section className="auth-panel" data-guide="auth-panel">
       <p className="eyebrow">{t.secureWorkspace}</p>
       <h2>{registerMode ? t.createAccount : t.signIn}</h2>
       <p className="hero-copy">{t.signInHelp}</p>
@@ -203,7 +203,7 @@ export default function StudioClient() {
         <div><p className="eyebrow">{t.yourWorkspace}</p><h2>{t.welcome}</h2><p className="muted">{user.email}</p></div>
         <button className="secondary-button" type="button" onClick={logout}>{t.logout}</button>
       </div>
-      <form className="project-form" onSubmit={createProject}>
+      <form className="project-form" data-guide="project-form" onSubmit={createProject}>
         <h3>{t.newProject}</h3>
         <label htmlFor="project-name">{t.projectName}</label>
         <input id="project-name" value={projectName} maxLength={120} required onChange={(event) => setProjectName(event.target.value)} placeholder={t.projectExample} />
@@ -235,7 +235,7 @@ export default function StudioClient() {
         <button className="danger-button" type="button" onClick={() => deleteProject(project.id)}>{t.delete}</button>
       </article>)}</div> : <p className="empty-state">{t.noProjects}</p>}
       <div className="section-heading"><div><p className="eyebrow">{t.mediaEyebrow}</p><h2>{t.myMedia}</h2></div><span className="muted">{media.length} {t.filesCount}</span></div>
-      <div className="media-upload">
+      <div className="media-upload" data-guide="media-upload">
         <div><h3>{t.addFile}</h3><p>{t.mediaHelp}</p></div>
         <label className="upload-button">{t.chooseUpload}
           <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,audio/mpeg,audio/wav,audio/ogg" disabled={busy} onChange={(event) => { void uploadMedia(event.target.files?.[0]); event.currentTarget.value = ""; }} />
@@ -249,7 +249,7 @@ export default function StudioClient() {
     </section>}
 
     <section className="section-heading"><div><p className="eyebrow">{t.modulesEyebrow}</p><h2>{t.modules}</h2></div><span className="muted">{t.fourModules}</span></section>
-    <section className="module-grid">
+    <section className="module-grid" data-guide="module-grid">
       <article className="module-card"><span className="module-index">۰۱</span><h3>{t.ideaScript}</h3><p>{t.ideaHelp}</p><span className="status">{t.roadmap}</span></article>
       <article className="module-card"><span className="module-index">۰۲</span><h3>{t.characters}</h3><p>{t.charactersHelp}</p><span className="status">{t.roadmap}</span></article>
       <article className="module-card"><span className="module-index">۰۳</span><h3>{t.imageVideo}</h3><p>{t.imageVideoHelp}</p><span className="status">{t.roadmap}</span></article>
