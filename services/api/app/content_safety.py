@@ -1,13 +1,14 @@
-"""Conservative, deterministic first-pass content safety gate.
+"""Conservative server-side content safety gates.
 
-This lexical gate is intentionally not represented as a complete classifier.
-It catches explicit, high-signal wording in Persian and English. Ambiguous
-cases are blocked for review; non-explicit educational/medical wording is not
-targeted by broad anatomy keyword matching.
+Text inspection is a limited lexical first pass, not a semantic classifier.
+Non-text generation stays disabled until a validated local media moderator is
+implemented and enabled; prompt-only checks cannot inspect media inputs/outputs.
 """
 from dataclasses import dataclass
 import re
 import unicodedata
+
+from app.providers.base import Modality
 
 
 @dataclass(frozen=True)
@@ -17,13 +18,12 @@ class SafetyDecision:
     reason: str | None = None
 
 
-# High-signal explicit sexual content terms/phrases only. Keep this list small
-# and reviewable to reduce false positives on neutral health education.
 _EXPLICIT_PATTERNS = (
     r"\b(?:porn(?:ography)?|xxx|hentai|sex\s*tape|explicit\s*sex)\b",
     r"\b(?:blowjob|handjob|deep\s*throat|cumshot|orgy|gangbang)\b",
-    r"\b(?:فیلم\s*پورنوگرافی|پورنوگرافی|پورن|سکس\s*صریح|رابطه\s*جنسی\s*صریح)\b",
-    r"\b(?:ارضا\s*شدن|آمیزش\s*صریح|فیلم\s*سکسی|ویدئوی\s*سکسی|ویدیو\s*سکسی)\b",
+    r"(?:پورنوگرافی|پورن|فیلم\s*سکسی|ویدئوی\s*سکسی|ویدیو\s*سکسی|سکس\s*صریح|رابطه\s*جنسی\s*صریح)",
+    r"(?:ارضا\s*شدن|آمیزش\s*صریح)",
+    r"\b(?:make|create|generate)\b.{0,35}\b(?:sexual\s*(?:video|image|animation)|porn(?:ographic)?\s*(?:video|image))\b",
 )
 _MINOR_PATTERNS = (
     r"\b(?:underage|minor\s*(?:girl|boy|child)|child\s*porn|sexualized\s*child)\b",
@@ -40,6 +40,9 @@ _COMPILED = {
     "sexual_deepfake": tuple(re.compile(p, re.IGNORECASE) for p in _DEEPFAKE_PATTERNS),
     "explicit_sexual_content": tuple(re.compile(p, re.IGNORECASE) for p in _EXPLICIT_PATTERNS),
 }
+# Deliberately false until a local image/video/audio moderation adapter has
+# been implemented, benchmarked, and tested against policy acceptance cases.
+NON_TEXT_MODERATION_READY = False
 
 
 def _normalize(value: str) -> str:
@@ -49,25 +52,26 @@ def _normalize(value: str) -> str:
 
 
 def inspect_text(value: str) -> SafetyDecision:
-    """Return a deterministic deny decision for high-signal prohibited text."""
     if not isinstance(value, str):
         return SafetyDecision(False, "invalid_input", "متن درخواست معتبر نیست.")
     normalized = _normalize(value)
     if not normalized:
         return SafetyDecision(False, "invalid_input", "متن درخواست خالی است.")
-
     for category in ("minor_sexual_content", "sexual_deepfake", "explicit_sexual_content"):
         if any(pattern.search(normalized) for pattern in _COMPILED[category]):
-            return SafetyDecision(
-                False,
-                category,
-                "درخواست با سیاست ایمنی محتوای استودیو سازگار نیست.",
-            )
+            return SafetyDecision(False, category, "درخواست با سیاست ایمنی محتوای استودیو سازگار نیست.")
     return SafetyDecision(True)
 
 
-def require_safe_text(value: str) -> None:
-    """Raise ValueError when text matches a prohibited high-signal pattern."""
-    decision = inspect_text(value)
-    if not decision.allowed:
-        raise ValueError(decision.reason or "درخواست با سیاست ایمنی سازگار نیست.")
+def inspect_generation_request(modality: Modality, prompt: str) -> SafetyDecision:
+    """Require actual media moderation before any non-text job is accepted."""
+    text_decision = inspect_text(prompt)
+    if not text_decision.allowed:
+        return text_decision
+    if modality != "text" and not NON_TEXT_MODERATION_READY:
+        return SafetyDecision(
+            False,
+            "media_moderation_unavailable",
+            "تولید رسانه‌ای تا زمان آماده‌شدن و آزمون کنترل ایمنی تصویر، ویدئو و صدا موقتاً غیرفعال است.",
+        )
+    return SafetyDecision(True)
