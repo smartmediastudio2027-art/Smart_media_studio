@@ -1,5 +1,6 @@
 """Safe local subtitle rendering helpers for owner-provided video assets."""
 from pathlib import Path
+import math
 import subprocess
 from typing import Iterable
 
@@ -10,7 +11,7 @@ def build_srt(cues: Iterable[dict]) -> str:
         start = float(cue["start_seconds"])
         end = float(cue["end_seconds"])
         text = str(cue["text"]).strip()
-        if not text or start < 0 or end <= start:
+        if not text or not math.isfinite(start) or not math.isfinite(end) or start < 0 or end <= start:
             raise ValueError("Subtitle cue timestamps or text are invalid.")
         if end > 3600 * 24:
             raise ValueError("Subtitle cue exceeds the maximum media duration.")
