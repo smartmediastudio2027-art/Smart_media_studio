@@ -68,6 +68,7 @@ async def transcribe_speech_asset(
         "filename": asset.original_filename,
         "owner_scope": "private",
         "engine": result["engine"],
+        "segments": result["segments"],
         "asr_verified": False,
         "notice": "متن به‌صورت خودکار تولید شده و برای اصلاح خطاهای احتمالی باید بازبینی شود.",
         **report,
