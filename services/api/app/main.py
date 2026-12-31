@@ -6,7 +6,7 @@ from app.routers import auth, media, projects
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.2.0",
+    version="0.3.0",
     description="API پایه حساب کاربری و مدیریت پروژه استودیوی هوشمند",
     docs_url="/docs" if settings.app_env != "production" else None,
     redoc_url=None,
@@ -25,7 +25,7 @@ app.include_router(media.router, prefix=settings.api_prefix)
 
 @app.get("/", tags=["system"])
 def root() -> dict[str, str]:
-    return {"service": settings.app_name, "version": "0.2.0"}
+    return {"service": settings.app_name, "version": "0.3.0"}
 
 
 @app.get(f"{settings.api_prefix}/health", tags=["system"])
