@@ -270,3 +270,32 @@ def test_recovered_job_fences_out_previous_worker_after_reclaim(client):
         assert db.get(GenerationJob, job_id).status == "succeeded"
     finally:
         db.close()
+
+
+def test_worker_retry_release_is_lease_fenced_and_uses_backoff(client):
+    from datetime import datetime, timedelta, timezone
+    from app.job_queue import claim_next_job, retry_job
+    from app.models import GenerationJob
+    from conftest import TestingSession
+
+    token = register_and_login(client, "generation-retry-release@example.com")
+    headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": "worker-retry-release-0001"}
+    project = client.post("/api/v1/projects", headers=headers, json={"name": "آزمون بازگردانی صف"}).json()
+    response = client.post("/api/v1/generation-jobs", headers=headers, json={
+        "project_id": project["id"], "modality": "text", "prompt": "آزمون retry", "language": "fa",
+    })
+    job_id = response.json()["id"]
+    now = datetime.now(timezone.utc)
+    db = TestingSession()
+    try:
+        claimed = claim_next_job(db, "worker-retry-owner", lease_seconds=30, now=now)
+        assert claimed is not None and claimed.id == job_id
+        assert not retry_job(db, job_id, "wrong-worker", now=now + timedelta(seconds=1))
+        assert retry_job(db, job_id, "worker-retry-owner", now=now + timedelta(seconds=2), error="temporary outage")
+        refreshed = db.get(GenerationJob, job_id)
+        assert refreshed.status == "queued"
+        assert refreshed.next_attempt_at.replace(tzinfo=timezone.utc) == now + timedelta(seconds=7)
+        assert refreshed.claimed_by is None
+        assert refreshed.last_error == "temporary outage"
+    finally:
+        db.close()
