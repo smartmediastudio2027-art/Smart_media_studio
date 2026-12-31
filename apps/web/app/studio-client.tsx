@@ -208,6 +208,7 @@ export default function StudioClient() {
         <input id="project-name" value={projectName} maxLength={120} required onChange={(event) => setProjectName(event.target.value)} placeholder={t.projectExample} />
         <label htmlFor="project-description">{t.descriptionOptional}</label>
         <textarea id="project-description" value={projectDescription} maxLength={5000} rows={3} onChange={(event) => setProjectDescription(event.target.value)} />
+        <p className="muted">{t.languageSupportNote}</p>
         <div className="project-language-grid">
           <label>{t.contentLanguage}
             <select value={contentLanguage} onChange={(event) => { if (isLocale(event.target.value)) setContentLanguage(event.target.value); }}>
