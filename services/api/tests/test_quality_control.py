@@ -94,3 +94,64 @@ def test_long_media_signal_analysis_is_capped_to_ten_minutes(monkeypatch, tmp_pa
     assert "-t" in command_seen["command"]
     assert command_seen["command"][command_seen["command"].index("-t") + 1] == "600.000"
     assert report["coverage_percent"] < 20
+
+
+def test_verify_media_integrity_decodes_image_and_reports_pass(monkeypatch, tmp_path):
+    media = tmp_path / "image.png"
+    media.write_bytes(b"image")
+    calls = []
+
+    def fake_run(command, timeout, output_limit=256_000):
+        calls.append((command, timeout, output_limit))
+        return ""
+
+    monkeypatch.setattr("app.quality_control._run", fake_run)
+    result = __import__(
+        "app.quality_control", fromlist=["verify_media_integrity"]
+    ).verify_media_integrity(media, "image")
+
+    assert result["passed"] is True
+    assert result["coverage_percent"] == 100
+    command, timeout, _ = calls[0]
+    assert "-xerror" in command
+    assert "-err_detect" in command
+    assert "0:v:0" in command
+    assert timeout == 120
+
+
+def test_verify_media_integrity_bounds_long_video_decode(monkeypatch, tmp_path):
+    from app.quality_control import verify_media_integrity
+
+    media = tmp_path / "long.mp4"
+    media.write_bytes(b"video")
+    calls = []
+
+    def fake_run(command, timeout, output_limit=256_000):
+        calls.append(command)
+        return ""
+
+    monkeypatch.setattr("app.quality_control._run", fake_run)
+    result = verify_media_integrity(media, "video", 3600)
+
+    assert result["passed"] is True
+    assert result["method"] == "ffmpeg_bounded_decode"
+    assert result["coverage_percent"] == round(600 / 3600 * 100, 2)
+    assert command_value(calls[0], "-t") == "600.000"
+    assert "-xerror" in calls[0]
+
+
+def command_value(command, option):
+    return command[command.index(option) + 1]
+
+
+def test_verify_media_integrity_rejects_corrupt_or_truncated_stream(monkeypatch, tmp_path):
+    from app.quality_control import verify_media_integrity
+
+    media = tmp_path / "corrupt.mp4"
+    media.write_bytes(b"bad")
+    def fail(*args, **kwargs):
+        raise ValueError("Media could not be safely analyzed.")
+
+    monkeypatch.setattr("app.quality_control._run", fail)
+    with pytest.raises(ValueError):
+        verify_media_integrity(media, "video", 5)
