@@ -16,7 +16,14 @@ def create_project(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Project:
-    project = Project(owner_id=user.id, name=payload.name.strip(), description=payload.description.strip())
+    project = Project(
+        owner_id=user.id,
+        name=payload.name.strip(),
+        description=payload.description.strip(),
+        content_language=payload.content_language,
+        voice_language=payload.voice_language,
+        subtitle_language=payload.subtitle_language,
+    )
     db.add(project)
     db.commit()
     db.refresh(project)
