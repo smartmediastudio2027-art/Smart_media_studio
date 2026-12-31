@@ -49,9 +49,13 @@ numbers as model-card results, not a guarantee for our narration.
 
 Benchmark at least 30 consented Persian clips covering formal narration,
 conversational speech, legal vocabulary, names, silence, music and varied
-microphones. Measure normalized WER/CER, hallucination on silence, timing
-drift, CPU/RAM and real-time factor. Human review remains required for legal
-content and subtitles.
+microphones. Keep human-corrected reference transcripts locally and compare each
+hypothesis with `app.asr_benchmark.score_transcript(reference, hypothesis)`;
+the helper reports normalized word error rate (WER), character error rate
+(CER), and edit counts without sending text outside the deployment. Also measure
+hallucination on silence, timing drift, CPU/RAM and real-time factor. Report
+results by clip category as well as aggregate scores; human review remains
+required for legal content and subtitles. Never use unconsented recordings.
 
 ## API
 
