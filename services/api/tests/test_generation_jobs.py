@@ -89,7 +89,7 @@ def test_durable_queue_claim_and_expired_lease_recovery(client):
         assert claimed.status == "running"
         assert claimed.attempts == 1
         assert claimed.claimed_by == "worker-test-1"
-        assert claimed.lease_expires_at == now + timedelta(seconds=30)
+        assert claimed.lease_expires_at.replace(tzinfo=timezone.utc) == now + timedelta(seconds=30)
         assert claim_next_job(db, "worker-test-2", now=now) is None
 
         recovered = recover_expired_jobs(db, max_attempts=3, now=now + timedelta(seconds=31))
