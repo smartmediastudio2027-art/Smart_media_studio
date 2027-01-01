@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 
 from app.job_queue import claim_next_job, finish_job
-from app.account_lifecycle import cancel_active_generation_jobs
+from app.account_lifecycle import cancel_active_generation_jobs, purge_account_media
 from app.models import GenerationJob, User
 from conftest import TestingSession
 from test_health import register_and_login
@@ -105,5 +105,74 @@ def test_account_deletion_request_disables_account_and_cancels_jobs(client):
         assert job.status == "cancelled"
         assert job.claimed_by is None
         assert job.lease_expires_at is None
+    finally:
+        db.close()
+
+
+
+def test_account_media_purge_removes_only_owned_safe_files(client, monkeypatch, tmp_path):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    token = register_and_login(client, "account-media-purge@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    payload = b"\\x89PNG\\r\\n\\x1a\\nfake-image-data"
+    uploaded = client.post(
+        "/api/v1/media",
+        headers=headers,
+        files={"file": ("private.png", payload, "image/png")},
+    )
+    assert uploaded.status_code == 201
+    asset_id = uploaded.json()["id"]
+
+    db = TestingSession()
+    try:
+        asset = db.get(__import__("app.models", fromlist=["MediaAsset"]).MediaAsset, asset_id)
+        assert asset is not None
+        stored_path = tmp_path / asset.stored_filename
+        assert stored_path.is_file()
+
+        result = purge_account_media(db, asset.owner_id, tmp_path)
+        assert result == {
+            "deleted_assets": 1,
+            "failed_assets": 0,
+            "bytes_reclaimed": len(payload),
+        }
+        db.commit()
+        assert not stored_path.exists()
+        assert db.get(__import__("app.models", fromlist=["MediaAsset"]).MediaAsset, asset_id) is None
+    finally:
+        db.close()
+
+
+def test_account_media_purge_does_not_follow_symlink(client, monkeypatch, tmp_path):
+    from app.config import settings
+    from app.models import MediaAsset
+
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    token = register_and_login(client, "account-media-symlink@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    uploaded = client.post(
+        "/api/v1/media",
+        headers=headers,
+        files={"file": ("private.png", b"\\x89PNG\\r\\n\\x1a\\nfake-image-data", "image/png")},
+    )
+    assert uploaded.status_code == 201
+
+    outside = tmp_path.parent / "protected-outside-file.bin"
+    outside.write_bytes(b"must stay")
+    db = TestingSession()
+    try:
+        asset = db.get(MediaAsset, uploaded.json()["id"])
+        stored_path = tmp_path / asset.stored_filename
+        stored_path.unlink()
+        stored_path.symlink_to(outside)
+
+        result = purge_account_media(db, asset.owner_id, tmp_path)
+        assert result["deleted_assets"] == 0
+        assert result["failed_assets"] == 1
+        db.rollback()
+        assert outside.read_bytes() == b"must stay"
+        assert db.get(MediaAsset, uploaded.json()["id"]) is not None
     finally:
         db.close()
