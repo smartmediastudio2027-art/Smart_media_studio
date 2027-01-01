@@ -12,7 +12,8 @@ from app import content_safety
 from app.config import settings
 from app.db import get_db
 from app.dependencies import get_current_user
-from app.models import MediaAsset, User
+from app.models import MediaAsset, User, utcnow
+from app.malware_scan import MalwareScanError, scan_file
 from app.quality_control import probe_media, verify_media_integrity
 from app.rate_limit import enforce_rate_limit
 from app.storage_quota import enforce_storage_quota
@@ -67,6 +68,9 @@ def public_asset(asset: MediaAsset) -> dict:
         "size_bytes": asset.size_bytes,
         "safety_status": asset.safety_status,
         "safety_checked_at": asset.safety_checked_at,
+        "malware_scan_status": asset.malware_scan_status,
+        "malware_scan_result": asset.malware_scan_result,
+        "malware_scanned_at": asset.malware_scanned_at,
         "created_at": asset.created_at,
     }
 
@@ -135,12 +139,26 @@ async def upload_media(
             raise HTTPException(status_code=400, detail="فایل خالی است.")
 
         enforce_storage_quota(db, user.id, size)
+        # Malware scanning is independent from content moderation. A clean result
+        # never approves media; every upload remains quarantined until moderation.
+        try:
+            malware_result = await asyncio.to_thread(
+                scan_file, target, max_bytes=settings.media_max_bytes
+            )
+            malware_status = malware_result["status"]
+            malware_summary = f"clamav:{malware_status}"
+        except MalwareScanError:
+            malware_status = "error"
+            malware_summary = "clamav:unavailable_or_error"
         asset = MediaAsset(
             owner_id=user.id,
             original_filename=original,
             stored_filename=stored_name,
             mime_type=mime_type,
             size_bytes=size,
+            malware_scan_status=malware_status,
+            malware_scan_result=malware_summary,
+            malware_scanned_at=utcnow(),
         )
         db.add(asset)
         db.commit()
