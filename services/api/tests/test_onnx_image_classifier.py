@@ -136,3 +136,28 @@ def test_classifier_rejects_unexpected_model_input_contract(tmp_path, monkeypatc
 def test_unsafe_probability_rejects_coercible_but_non_numeric_values(values):
     with pytest.raises(ValueError, match="numeric"):
         unsafe_probability(values)
+
+
+def test_classifier_rejects_output_batch_dimension_other_than_one(tmp_path, monkeypatch):
+    model = tmp_path / "model.onnx"
+    model.write_bytes(b"onnx")
+
+    class BadBatchSession:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def get_providers(self):
+            return ["CPUExecutionProvider"]
+
+        def get_inputs(self):
+            return [SimpleNamespace(name="image", type="tensor(float)", shape=[1, 3, 224, 224])]
+
+        def get_outputs(self):
+            return [SimpleNamespace(name="scores", shape=[2, 3])]
+
+    monkeypatch.setitem(sys.modules, "onnxruntime", SimpleNamespace(
+        SessionOptions=lambda: SimpleNamespace(),
+        InferenceSession=BadBatchSession,
+    ))
+    with pytest.raises(ValueError, match="batch dimension"):
+        OnnxImageClassifier(model)
