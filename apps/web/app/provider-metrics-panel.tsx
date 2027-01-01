@@ -43,19 +43,32 @@ export default function ProviderMetricsPanel({ locale }: { locale: Locale }) {
   const [data, setData] = useState<MetricsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const loadMetrics = useCallback(async () => {
+    const response = await fetch("/api/generation-jobs/provider-metrics", { cache: "no-store" });
+    if (!response.ok) throw new Error("metrics");
+    return await response.json() as MetricsResponse;
+  }, []);
   const refresh = useCallback(async () => {
     try {
-      const response = await fetch("/api/generation-jobs/provider-metrics", { cache: "no-store" });
-      if (!response.ok) throw new Error("metrics");
-      setData(await response.json() as MetricsResponse);
+      setData(await loadMetrics());
       setFailed(false);
     } catch {
       setFailed(true);
     } finally {
       setLoading(false);
     }
-  }, []);
-  useEffect(() => { void refresh(); }, [refresh]);
+  }, [loadMetrics]);
+  useEffect(() => {
+    let active = true;
+    void loadMetrics().then((result) => {
+      if (active) setData(result);
+    }).catch(() => {
+      if (active) setFailed(true);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [loadMetrics]);
 
   return <section className="provider-metrics-panel" aria-labelledby="provider-metrics-title">
     <div className="provider-metrics-head">
