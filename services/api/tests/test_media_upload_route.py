@@ -1,0 +1,83 @@
+from app.config import settings
+from app.models import MediaAsset
+from conftest import TestingSession
+from test_health import register_and_login
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + (b"test-image-data" * 4)
+
+
+def test_clean_malware_scan_never_approves_uploaded_media(client, monkeypatch, tmp_path):
+    from app.routers import media as media_routes
+
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    monkeypatch.setattr(
+        media_routes, "scan_file",
+        lambda path, **kwargs: {"status": "clean", "scanner": "clamav", "infected": False},
+    )
+    token = register_and_login(client, "upload-clean-quarantine@example.com")
+    response = client.post(
+        "/api/v1/media",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("picture.png", PNG, "image/png")},
+    )
+
+    assert response.status_code == 201
+    payload = response.json()
+    assert payload["malware_scan_status"] == "clean"
+    assert payload["safety_status"] == "quarantined"
+    assert client.get(
+        f"/api/v1/media/{payload['id']}/download",
+        headers={"Authorization": f"Bearer {token}"},
+    ).status_code == 423
+
+    db = TestingSession()
+    try:
+        asset = db.get(MediaAsset, payload["id"])
+        assert asset is not None
+        assert asset.safety_status == "quarantined"
+        assert asset.safety_checked_at is None
+    finally:
+        db.close()
+
+
+def test_unavailable_malware_scanner_does_not_block_quarantine_storage(client, monkeypatch, tmp_path):
+    from app.routers import media as media_routes
+
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+
+    def unavailable(*args, **kwargs):
+        raise media_routes.MalwareScanError("scanner unavailable")
+
+    monkeypatch.setattr(media_routes, "scan_file", unavailable)
+    token = register_and_login(client, "upload-scanner-unavailable@example.com")
+    response = client.post(
+        "/api/v1/media",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("picture.png", PNG, "image/png")},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["malware_scan_status"] == "error"
+    assert response.json()["safety_status"] == "quarantined"
+    assert len(list(tmp_path.iterdir())) == 1
+
+
+def test_upload_rejects_mime_signature_mismatch_and_removes_partial_file(client, monkeypatch, tmp_path):
+    from app.routers import media as media_routes
+
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    token = register_and_login(client, "upload-signature-mismatch@example.com")
+    response = client.post(
+        "/api/v1/media",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("fake.png", b"not-a-png", "image/png")},
+    )
+
+    assert response.status_code == 415
+    assert list(tmp_path.iterdir()) == []
+    db = TestingSession()
+    try:
+        assert db.query(MediaAsset).count() == 0
+    finally:
+        db.close()
