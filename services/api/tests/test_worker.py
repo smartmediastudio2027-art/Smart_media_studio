@@ -352,3 +352,77 @@ def test_generated_text_quality_gate_rejects_empty_controls_and_non_persian_fa()
     assert validate_generated_text("متن فارسی\x00ناامن", "fa")["passed"] is False
     assert validate_generated_text("سلام، متن فارسی", "fa")["passed"] is True
     assert validate_generated_text("Hello world", "en")["passed"] is True
+
+
+
+def test_worker_blocks_obfuscated_explicit_sexual_output_before_persisting(client, monkeypatch, tmp_path):
+    from app import worker
+    from app.models import GenerationJob
+    from app.providers.base import GenerationResult, ProviderDescriptor
+    from app.providers.registry import ProviderRegistry
+    from conftest import TestingSession
+
+    token = register_and_login(client, "worker-output-safety@example.com")
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Idempotency-Key": "worker-output-safety-0001",
+    }
+    project = client.post(
+        "/api/v1/projects", headers=headers, json={"name": "آزمون ایمنی خروجی"}
+    ).json()
+    response = client.post(
+        "/api/v1/generation-jobs",
+        headers=headers,
+        json={
+            "project_id": project["id"],
+            "modality": "text",
+            "prompt": "یک متن آموزشی عمومی تولید کن",
+            "language": "fa",
+        },
+    )
+    assert response.status_code == 202
+    job_id = response.json()["id"]
+
+    class FakeProvider:
+        descriptor = ProviderDescriptor(
+            provider_id="test-local-output-safety",
+            display_name="Test local output safety",
+            modalities=("text",),
+            supported_languages=("fa",),
+            pricing_model="free",
+            commercial_use_verified=True,
+            enabled=True,
+            tier="primary",
+        )
+
+    class FakeOrchestrator:
+        async def submit(self, request, **kwargs):
+            return GenerationResult(
+                provider_id="test-local-output-safety",
+                provider_job_id="unsafe-output-1",
+                status="succeeded",
+                output_text="پــــورن",
+                cost_microusd=0,
+                usage_quantity=4,
+                usage_unit="tokens",
+            )
+
+    registry = ProviderRegistry()
+    registry.register(FakeProvider())
+    monkeypatch.setattr(worker, "provider_registry", registry)
+    monkeypatch.setattr(worker, "orchestrator", FakeOrchestrator())
+    monkeypatch.setattr(worker, "SessionLocal", TestingSession)
+    monkeypatch.setattr(worker.settings, "media_storage_path", str(tmp_path))
+
+    assert asyncio.run(worker.process_one_job()) is True
+
+    db = TestingSession()
+    try:
+        job = db.get(GenerationJob, job_id)
+        assert job is not None
+        assert job.status == "failed"
+        assert job.output_asset_id is None
+        assert "سیاست ایمنی" in (job.last_error or "")
+        assert list(tmp_path.iterdir()) == []
+    finally:
+        db.close()
