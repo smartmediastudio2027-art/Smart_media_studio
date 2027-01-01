@@ -79,7 +79,8 @@ def test_trim_route_creates_verified_private_clip_for_approved_owner(client, mon
         media_routes,
         "probe_media",
         lambda path, modality: SimpleNamespace(
-            duration_seconds=12.0, width=1080, height=1920
+            duration_seconds=5.0 if path.suffix == ".mp4" else 12.0,
+            width=1080, height=1920,
         ),
     )
     monkeypatch.setattr(
