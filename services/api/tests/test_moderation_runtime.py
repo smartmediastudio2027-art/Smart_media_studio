@@ -92,3 +92,30 @@ def test_configured_model_rejects_symlinked_parent_directory(tmp_path):
     linked_dir.symlink_to(real_dir, target_is_directory=True)
     with pytest.raises(ValueError, match="symlinked directories"):
         create_local_image_classifier(linked_dir / "model.onnx")
+
+
+def test_settings_backed_factory_uses_explicit_model_path(tmp_path, monkeypatch):
+    from app import config
+    from app.moderation_runtime import create_configured_local_image_classifier
+
+    model = tmp_path / "configured.onnx"
+    model.write_bytes(b"existing-model")
+    captured = {}
+
+    class FakeClassifier:
+        def __init__(self, path):
+            captured["path"] = path
+
+    monkeypatch.setattr(config.settings, "media_moderation_model_path", str(model))
+    monkeypatch.setattr("app.moderation_runtime.OnnxImageClassifier", FakeClassifier)
+    classifier = create_configured_local_image_classifier()
+    assert isinstance(classifier, FakeClassifier)
+    assert captured["path"] == model.resolve()
+
+
+def test_settings_backed_factory_is_unavailable_by_default(monkeypatch):
+    from app import config
+    from app.moderation_runtime import create_configured_local_image_classifier
+
+    monkeypatch.setattr(config.settings, "media_moderation_model_path", "")
+    assert create_configured_local_image_classifier() is None
