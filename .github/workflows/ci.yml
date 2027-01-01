@@ -1,7 +1,7 @@
 name: quality-checks
 on:
   push:
-    branches: [main]
+    branches: [main, security/media-quarantine]
   pull_request:
     branches: [main]
 permissions:
