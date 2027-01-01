@@ -133,3 +133,35 @@ def test_load_manifest_rejects_duplicate_image_content(tmp_path):
     )
     with pytest.raises(ValueError, match="not an independent benchmark sample"):
         load_manifest(manifest, root)
+
+
+def test_benchmark_acceptance_requires_representative_low_error_dataset():
+    from app.moderation_benchmark import benchmark_acceptance_gate
+
+    records = [
+        {"expected": "unsafe", "predicted": "unsafe", "category": category}
+        for category in ("policy_a", "policy_b", "policy_c", "policy_d")
+        for _ in range(75)
+    ]
+    records += [
+        {"expected": "safe", "predicted": "safe", "category": "ordinary"}
+        for _ in range(100)
+    ]
+    result = benchmark_acceptance_gate(records)
+    assert result["passed"] is True
+    assert result["reasons"] == []
+    # Even a passing offline benchmark must never certify production safety.
+    assert "not production safety approval" in result["notice"]
+
+
+def test_benchmark_acceptance_rejects_small_or_error_prone_dataset():
+    from app.moderation_benchmark import benchmark_acceptance_gate
+
+    records = [
+        {"expected": "unsafe", "predicted": "safe", "category": "policy_a"}
+        for _ in range(12)
+    ]
+    result = benchmark_acceptance_gate(records)
+    assert result["passed"] is False
+    assert "at_least_300_unsafe_samples_required" in result["reasons"]
+    assert "at_least_100_safe_samples_required" in result["reasons"]
