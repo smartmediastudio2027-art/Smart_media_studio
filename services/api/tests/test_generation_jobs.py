@@ -30,6 +30,7 @@ def test_generation_job_intake_is_idempotent_and_private(client):
     first = client.post("/api/v1/generation-jobs", headers=owner_headers, json=payload)
     assert first.status_code == 202
     assert first.json()["status"] == "queued"
+    assert first.json()["prompt"] == payload["prompt"]
     assert first.json()["attempts"] == 0
 
     repeated = client.post("/api/v1/generation-jobs", headers=owner_headers, json=payload)
