@@ -116,7 +116,7 @@ def test_account_media_purge_removes_only_owned_safe_files(client, monkeypatch, 
     monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
     token = register_and_login(client, "account-media-purge@example.com")
     headers = {"Authorization": f"Bearer {token}"}
-    payload = b"\\x89PNG\\r\\n\\x1a\\nfake-image-data"
+    payload = b"\x89PNG\r\n\x1a\nfake-image-data"
     uploaded = client.post(
         "/api/v1/media",
         headers=headers,
@@ -155,7 +155,7 @@ def test_account_media_purge_does_not_follow_symlink(client, monkeypatch, tmp_pa
     uploaded = client.post(
         "/api/v1/media",
         headers=headers,
-        files={"file": ("private.png", b"\\x89PNG\\r\\n\\x1a\\nfake-image-data", "image/png")},
+        files={"file": ("private.png", b"\x89PNG\r\n\x1a\nfake-image-data", "image/png")},
     )
     assert uploaded.status_code == 201
 
