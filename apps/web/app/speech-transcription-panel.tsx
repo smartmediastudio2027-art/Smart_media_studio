@@ -142,8 +142,8 @@ export default function SpeechTranscriptionPanel({ locale, media }: { locale: Lo
     if (!videoAssetId || trimBusy) return;
     const start = Number(trimStart);
     const end = Number(trimEnd);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || end - start > 600) {
-      setError(locale === "fa" ? "بازه برش نامعتبر است؛ حداکثر طول کلیپ ۶۰۰ ثانیه است." : "Invalid trim range. The clip must be no longer than 600 seconds.");
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || end - start > 600 || (videoDuration > 0 && end > videoDuration + 0.05)) {
+      setError(locale === "fa" ? "بازه برش نامعتبر است؛ پایان باید داخل مدت ویدئو و طول کلیپ حداکثر ۶۰۰ ثانیه باشد." : "Invalid trim range. The end must be within the video and the clip no longer than 600 seconds.");
       return;
     }
     setTrimBusy(true);
