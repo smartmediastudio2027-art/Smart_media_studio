@@ -199,9 +199,11 @@ async def upload_media(
             malware_scanned_at=utcnow(),
         )
         db.add(asset)
-        db.commit()
+        db.flush()
         db.refresh(asset)
-        return public_asset(asset)
+        response_payload = public_asset(asset)
+        db.commit()
+        return response_payload
     except Exception:
         db.rollback()
         target.unlink(missing_ok=True)
@@ -320,9 +322,11 @@ async def trim_video(
             size_bytes=output_size,
         )
         db.add(result)
-        db.commit()
+        db.flush()
         db.refresh(result)
-        return public_asset(result)
+        response_payload = public_asset(result)
+        db.commit()
+        return response_payload
     except HTTPException:
         db.rollback()
         output_path.unlink(missing_ok=True)
@@ -418,9 +422,11 @@ async def burn_subtitles(
             size_bytes=output_size,
         )
         db.add(result)
-        db.commit()
+        db.flush()
         db.refresh(result)
-        return public_asset(result)
+        response_payload = public_asset(result)
+        db.commit()
+        return response_payload
     except HTTPException:
         db.rollback()
         output_path.unlink(missing_ok=True)
