@@ -101,3 +101,22 @@ def test_infected_malware_result_is_recorded_but_never_approves_media(client, mo
     assert response.status_code == 201
     assert response.json()["malware_scan_status"] == "infected"
     assert response.json()["safety_status"] == "quarantined"
+
+
+def test_upload_size_limit_removes_partial_file_and_creates_no_asset(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    monkeypatch.setattr(settings, "media_max_bytes", len(PNG) - 1)
+    token = register_and_login(client, "upload-size-limit@example.com")
+    response = client.post(
+        "/api/v1/media",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("picture.png", PNG, "image/png")},
+    )
+
+    assert response.status_code == 413
+    assert list(tmp_path.iterdir()) == []
+    db = TestingSession()
+    try:
+        assert db.query(MediaAsset).count() == 0
+    finally:
+        db.close()
