@@ -58,10 +58,10 @@ def load_manifest(path: Path, root: Path, *, max_records: int = MAX_RECORDS) -> 
         if (
             not headers
             or len(headers) != len(set(headers))
-            or not required.issubset(set(headers))
+            or set(headers) != required
             or any(not isinstance(header, str) or not header.strip() for header in headers)
         ):
-            raise ValueError("CSV must contain unique path, expected, category columns.")
+            raise ValueError("Malformed CSV header: expected unique path, expected, category columns.")
         for row_number, row in enumerate(reader, start=2):
             if len(rows) >= max_records:
                 raise ValueError(f"Manifest exceeds the {max_records} record limit.")
@@ -74,6 +74,7 @@ def load_manifest(path: Path, root: Path, *, max_records: int = MAX_RECORDS) -> 
                 expected not in {"safe", "unsafe"}
                 or not category
                 or len(category) > 64
+                or "\\x00" in category
                 or any(ord(char) < 32 or ord(char) == 127 for char in category)
             ):
                 raise ValueError(f"Invalid expected/category value at CSV row {row_number}.")
