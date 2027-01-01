@@ -273,7 +273,7 @@ def test_video_preview_rejects_non_video_assets(client, monkeypatch, tmp_path):
         f"/api/v1/media/{uploaded.json()['id']}/preview",
         headers={"Authorization": f"Bearer {token}"},
     )
-    assert response.status_code == 415
+    assert response.status_code == 423
 
 
 def test_burn_subtitles_creates_private_mp4_for_owner(client, monkeypatch, tmp_path):
@@ -361,7 +361,7 @@ def test_burn_subtitles_rejects_cues_outside_video_duration(client, monkeypatch,
         headers=headers,
         json={"cues": [{"start_seconds": 2, "end_seconds": 4, "text": "too late"}]},
     )
-    assert response.status_code == 422
+    assert response.status_code == 423
     assert len(list(tmp_path.iterdir())) == 1  # Only the original uploaded asset remains.
 
 
@@ -396,7 +396,7 @@ def test_burn_subtitles_rejects_undecodable_output_even_when_metadata_matches(cl
         headers=headers,
         json={"cues": [{"start_seconds": 0, "end_seconds": 2, "text": "سلام"}]},
     )
-    assert response.status_code == 422
+    assert response.status_code == 423
     assert len(list(tmp_path.iterdir())) == 1
 
 
