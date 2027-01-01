@@ -119,3 +119,19 @@ def test_settings_backed_factory_is_unavailable_by_default(monkeypatch):
 
     monkeypatch.setattr(config.settings, "media_moderation_model_path", "")
     assert create_configured_local_image_classifier() is None
+
+
+def test_configured_model_accepts_normalized_non_symlink_path(tmp_path, monkeypatch):
+    target_dir = tmp_path / "models"
+    target_dir.mkdir()
+    model = target_dir / "model.onnx"
+    model.write_bytes(b"fixture")
+
+    class FakeClassifier:
+        def __init__(self, path):
+            self.path = path
+
+    monkeypatch.setattr("app.moderation_runtime.OnnxImageClassifier", FakeClassifier)
+    candidate = tmp_path / "unused" / ".." / "models" / "model.onnx"
+    classifier = create_local_image_classifier(candidate)
+    assert classifier.path == model.resolve()
