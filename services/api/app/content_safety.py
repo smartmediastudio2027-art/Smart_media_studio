@@ -1,4 +1,4 @@
-""""Conservative server-side content safety gates.
+"""Conservative server-side content safety gates.
 
 Text inspection is a limited lexical first pass, not a semantic classifier.
 Non-text generation stays disabled until a validated local media moderator is
@@ -101,4 +101,3 @@ def inspect_generation_request(modality: Modality, prompt: str) -> SafetyDecisio
             "تولید رسانه‌ای تا زمان آماده‌شدن و آزمون کنترل ایمنی تصویر، ویدئو و صدا موقتاً غیرفعال است.",
         )
     return SafetyDecision(True)
-"
