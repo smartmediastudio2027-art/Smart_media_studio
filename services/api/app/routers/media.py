@@ -65,6 +65,29 @@ def media_directory() -> Path:
     return directory
 
 
+def stored_media_path(stored_filename: str) -> Path | None:
+    """Resolve a stored media name only when it remains a regular file in storage."""
+    if (
+        not isinstance(stored_filename, str)
+        or not stored_filename
+        or Path(stored_filename).name != stored_filename
+        or stored_filename in {".", ".."}
+    ):
+        return None
+    root = media_directory()
+    candidate = root / stored_filename
+    # Never follow a symlink, including one that resolves back inside storage.
+    if candidate.is_symlink():
+        return None
+    try:
+        resolved = candidate.resolve(strict=True)
+    except OSError:
+        return None
+    if resolved.parent != root or not resolved.is_file():
+        return None
+    return resolved
+
+
 def public_asset(asset: MediaAsset) -> dict:
     return {
         "id": asset.id,
@@ -196,8 +219,8 @@ def download_media(
         raise HTTPException(status_code=404, detail="فایل پیدا نشد.")
     if asset.safety_status != "approved":
         raise HTTPException(status_code=423, detail="این فایل تا تأیید بررسی ایمنی در قرنطینه است.")
-    path = media_directory() / asset.stored_filename
-    if not path.is_file():
+    path = stored_media_path(asset.stored_filename)
+    if path is None:
         raise HTTPException(status_code=404, detail="محتوای فایل در دسترس نیست.")
     return FileResponse(
         path,
@@ -221,8 +244,8 @@ def preview_media(
         raise HTTPException(status_code=423, detail="این فایل تا تأیید بررسی ایمنی در قرنطینه است.")
     if not asset.mime_type.startswith("video/"):
         raise HTTPException(status_code=415, detail="پیش‌نمایش فقط برای فایل ویدئویی فعال است.")
-    path = media_directory() / asset.stored_filename
-    if not path.is_file():
+    path = stored_media_path(asset.stored_filename)
+    if path is None:
         raise HTTPException(status_code=404, detail="محتوای فایل در دسترس نیست.")
     return FileResponse(
         path,
@@ -260,9 +283,9 @@ async def trim_video(
     if not asset.mime_type.startswith("video/"):
         raise HTTPException(status_code=415, detail="فقط فایل ویدئویی قابل برش است.")
 
-    root = media_directory().resolve()
-    source = (root / asset.stored_filename).resolve()
-    if source.parent != root or not source.is_file():
+    root = media_directory()
+    source = stored_media_path(asset.stored_filename)
+    if source is None:
         raise HTTPException(status_code=404, detail="محتوای فایل در دسترس نیست.")
 
     output_name = f"{uuid4().hex}.mp4"
@@ -343,9 +366,9 @@ async def burn_subtitles(
     if not asset.mime_type.startswith("video/"):
         raise HTTPException(status_code=415, detail="فقط فایل ویدئویی قابل پردازش است.")
 
-    root = media_directory().resolve()
-    source = (root / asset.stored_filename).resolve()
-    if source.parent != root or not source.is_file():
+    root = media_directory()
+    source = stored_media_path(asset.stored_filename)
+    if source is None:
         raise HTTPException(status_code=404, detail="محتوای فایل در دسترس نیست.")
 
     try:
@@ -425,7 +448,8 @@ def delete_media(
     asset = db.scalar(select(MediaAsset).where(MediaAsset.id == asset_id, MediaAsset.owner_id == user.id))
     if asset is None:
         raise HTTPException(status_code=404, detail="فایل پیدا نشد.")
-    path = media_directory() / asset.stored_filename
+    path = stored_media_path(asset.stored_filename)
     db.delete(asset)
     db.commit()
-    path.unlink(missing_ok=True)
+    if path is not None:
+        path.unlink(missing_ok=True)
