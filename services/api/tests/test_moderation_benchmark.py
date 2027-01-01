@@ -189,3 +189,10 @@ def test_benchmark_gate_rejects_weak_category_hidden_by_overall_accuracy():
     result = benchmark_acceptance_gate(records)
     assert result["passed"] is False
     assert "category_weak_category_false_negative_upper_95_exceeds_10_percent" in result["reasons"]
+
+
+def test_benchmark_combines_nsfl_and_nsfw_like_runtime_classifier():
+    # Neither unsafe class alone exceeds SFW, but their combined probability does.
+    predicted, scores = classify_probabilities([0.3, 0.3, 0.4])
+    assert scores["NSFL"] + scores["NSFW"] == pytest.approx(0.6)
+    assert predicted == "unsafe"
