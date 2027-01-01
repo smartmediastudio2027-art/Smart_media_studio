@@ -41,3 +41,43 @@ def test_configured_model_uses_local_onnx_classifier(tmp_path, monkeypatch):
     monkeypatch.setattr("app.moderation_runtime.OnnxImageClassifier", FakeClassifier)
     classifier = create_local_image_classifier(str(model))
     assert classifier.marker is marker
+
+
+def test_configured_scan_fails_closed_when_model_path_is_empty(tmp_path):
+    from app.moderation_runtime import scan_with_configured_local_model
+
+    media = tmp_path / "image.png"
+    media.write_bytes(b"image")
+    result = scan_with_configured_local_model(media, "image", "")
+    assert result["status"] == "blocked_unavailable"
+    assert result["allowed"] is False
+    assert result["verified"] is False
+
+
+def test_configured_scan_uses_local_classifier_and_bounded_scanner(tmp_path, monkeypatch):
+    from app.moderation_runtime import scan_with_configured_local_model
+
+    media = tmp_path / "image.png"
+    media.write_bytes(b"image")
+    model = tmp_path / "local.onnx"
+    model.write_bytes(b"existing-model")
+    observed = {}
+
+    class FakeClassifier:
+        def __init__(self, path):
+            observed["model"] = path
+
+    def fake_scan(path, modality, classifier, **kwargs):
+        observed["scan"] = (path, modality, classifier, kwargs)
+        return {"status": "blocked", "allowed": False, "verified": False}
+
+    monkeypatch.setattr("app.moderation_runtime.OnnxImageClassifier", FakeClassifier)
+    monkeypatch.setattr("app.moderation_runtime.scan_media", fake_scan)
+    result = scan_with_configured_local_model(
+        media, "image", model, max_bytes=1024, timeout_seconds=5
+    )
+    assert result["status"] == "blocked"
+    assert observed["model"] == model
+    assert observed["scan"][0:2] == (media, "image")
+    assert isinstance(observed["scan"][2], FakeClassifier)
+    assert observed["scan"][3] == {"max_bytes": 1024, "timeout_seconds": 5}
