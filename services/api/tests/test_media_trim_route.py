@@ -248,7 +248,7 @@ def test_trim_route_rejects_range_beyond_source_duration(client, monkeypatch, tm
         headers=headers,
         files={"file": (
             "source.mp4",
-            b"\\x00\\x00\\x00\\x18ftypisom" + (b"video-data" * 8),
+            b"\x00\x00\x00\x18ftypisom" + (b"video-data" * 8),
             "video/mp4",
         )},
     )
