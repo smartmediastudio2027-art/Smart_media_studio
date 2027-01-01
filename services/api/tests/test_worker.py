@@ -511,3 +511,23 @@ def test_worker_removes_generated_file_when_final_database_commit_fails(
         assert job.output_asset_id is None
     finally:
         db.close()
+
+
+def test_worker_rejects_symlinked_media_storage_root(client, monkeypatch, tmp_path):
+    from app import worker
+    from conftest import TestingSession
+    from app.models import User
+
+    token = register_and_login(client, "worker-symlink-root@example.com")
+    monkeypatch.setattr(worker.settings, "media_storage_path", str(tmp_path / "linked"))
+    (tmp_path / "real").mkdir()
+    (tmp_path / "linked").symlink_to(tmp_path / "real", target_is_directory=True)
+    db = TestingSession()
+    try:
+        user = db.query(User).filter_by(email="worker-symlink-root@example.com").one()
+        import pytest
+        with pytest.raises(ValueError, match="symlinks"):
+            worker._persist_text_output(db, user.id, "job-symlink", "سلام، خروجی امن")
+        assert list((tmp_path / "real").iterdir()) == []
+    finally:
+        db.close()
