@@ -53,16 +53,31 @@ def load_manifest(path: Path, root: Path, *, max_records: int = MAX_RECORDS) -> 
     with path.open("r", encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
         required = {"path", "expected", "category"}
-        if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
-            raise ValueError("CSV must contain path, expected, category columns.")
+        headers = reader.fieldnames or []
+        if (
+            not headers
+            or len(headers) != len(set(headers))
+            or not required.issubset(set(headers))
+            or any(not isinstance(header, str) or not header.strip() for header in headers)
+        ):
+            raise ValueError("CSV must contain unique path, expected, category columns.")
         for row_number, row in enumerate(reader, start=2):
             if len(rows) >= max_records:
                 raise ValueError(f"Manifest exceeds the {max_records} record limit.")
+            if None in row or any(row.get(key) is None for key in required):
+                raise ValueError(f"Malformed CSV columns at row {row_number}.")
             relative = (row.get("path") or "").strip()
             expected = (row.get("expected") or "").strip().lower()
             category = (row.get("category") or "").strip()
-            if expected not in {"safe", "unsafe"} or not category:
+            if (
+                expected not in {"safe", "unsafe"}
+                or not category
+                or len(category) > 64
+                or any(ord(char) < 32 or ord(char) == 127 for char in category)
+            ):
                 raise ValueError(f"Invalid expected/category value at CSV row {row_number}.")
+            if not relative or len(relative) > 1024:
+                raise ValueError(f"Invalid image path at CSV row {row_number}.")
             image_path = resolve_dataset_image(root, relative)
             content_hash = sha256_file(image_path)
             if content_hash in seen_content_hashes:
