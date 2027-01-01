@@ -92,21 +92,27 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
 
   useEffect(() => {
     let active = true;
-    fetch("/api/capabilities/providers", { cache: "no-store" })
-      .then(async (response) => {
+    const refreshEngine = async () => {
+      try {
+        const response = await fetch("/api/capabilities/providers", { cache: "no-store" });
         if (!response.ok) throw new Error("capabilities");
-        return await response.json() as EngineSnapshot;
-      })
-      .then((snapshot) => {
-        if (active) setEngineReady(snapshot.providers.some((provider) => provider.enabled && provider.modalities.includes("text") && provider.runtime_health === "healthy" && provider.health_model_available === true));
-      })
-      .catch(() => {
+        const snapshot = await response.json() as EngineSnapshot;
+        if (active) {
+          setEngineReady(snapshot.providers.some((provider) => provider.enabled && provider.modalities.includes("text") && provider.runtime_health === "healthy" && provider.health_model_available === true));
+        }
+      } catch {
         if (active) setEngineReady(false);
-      })
-      .finally(() => {
+      } finally {
         if (active) setCheckingEngine(false);
-      });
-    return () => { active = false; };
+      }
+    };
+    void refreshEngine();
+    // Recheck periodically so a locally started engine becomes available without a page reload.
+    const interval = setInterval(() => { void refreshEngine(); }, 15000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
   }, []);
 
 
