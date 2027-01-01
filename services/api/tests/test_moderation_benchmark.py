@@ -205,8 +205,8 @@ def test_load_manifest_rejects_duplicate_column_names(tmp_path):
     (root / "sample.jpg").write_bytes(b"unique-image")
     manifest = tmp_path / "labels.csv"
     manifest.write_text(
-        "path,expected,expected,category\\n"
-        "sample.jpg,safe,safe,ordinary\\n",
+        "path,expected,expected,category\n"
+        "sample.jpg,safe,safe,ordinary\n",
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="unique"):
@@ -219,15 +219,15 @@ def test_load_manifest_rejects_extra_or_missing_csv_fields(tmp_path):
     (root / "sample.jpg").write_bytes(b"unique-image")
     manifest = tmp_path / "labels.csv"
     manifest.write_text(
-        "path,expected,category\\n"
-        "sample.jpg,safe,ordinary,unexpected\\n",
+        "path,expected,category\n"
+        "sample.jpg,safe,ordinary,unexpected\n",
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="Malformed CSV"):
         load_manifest(manifest, root)
 
 
-@pytest.mark.parametrize("category", ["x" * 65, "ordinary\\x00hidden"])
+@pytest.mark.parametrize("category", ["x" * 65, "ordinary\x00hidden"])
 def test_load_manifest_rejects_unsafe_category_metadata(tmp_path, category):
     root = tmp_path / "dataset"
     root.mkdir()
