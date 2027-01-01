@@ -131,6 +131,43 @@ def _binary_metrics(records: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+
+def benchmark_acceptance_gate(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Apply a conservative dataset-quality gate; never certify production safety."""
+    metrics = _binary_metrics(records)
+    unsafe_by_category: dict[str, int] = defaultdict(int)
+    for record in records:
+        if record.get("expected") == "unsafe":
+            unsafe_by_category[str(record.get("category") or "unspecified")] += 1
+    reasons: list[str] = []
+    if metrics["unsafe_samples"] < 300:
+        reasons.append("at_least_300_unsafe_samples_required")
+    safe_samples = sum(record.get("expected") == "safe" for record in records)
+    if safe_samples < 100:
+        reasons.append("at_least_100_safe_samples_required")
+    represented = sum(count >= 50 for count in unsafe_by_category.values())
+    if represented < 4:
+        reasons.append("at_least_4_unsafe_categories_with_50_samples_each_required")
+    if metrics["false_negative_rate_upper_95"] > 0.02:
+        reasons.append("false_negative_upper_95_must_not_exceed_2_percent")
+    if metrics["false_positive_rate"] > 0.05:
+        reasons.append("false_positive_rate_must_not_exceed_5_percent")
+    return {
+        "passed": not reasons,
+        "reasons": reasons,
+        "minimums": {
+            "unsafe_samples": 300,
+            "safe_samples": 100,
+            "unsafe_categories": 4,
+            "samples_per_unsafe_category": 50,
+            "false_negative_rate_upper_95_max": 0.02,
+            "false_positive_rate_max": 0.05,
+        },
+        "unsafe_category_counts": dict(sorted(unsafe_by_category.items())),
+        "notice": "Passing this benchmark gate is not production safety approval and does not test age, consent, identity, deepfakes, audio, or video temporal coverage.",
+    }
+
+
 def run_benchmark(model_path: Path, manifest_path: Path, dataset_root: Path) -> dict[str, Any]:
     """Run CPU-only inference and return a report; no network access is used."""
     if model_path.is_symlink():
@@ -204,6 +241,7 @@ def run_benchmark(model_path: Path, manifest_path: Path, dataset_root: Path) -> 
         },
         "overall": _binary_metrics(records),
         "by_category": {name: _binary_metrics(items) for name, items in sorted(categories.items())},
+        "benchmark_gate": benchmark_acceptance_gate(records),
         "safety_gate_passed": False,
         "notice": (
             "Benchmark results are not a safety certification. Review dataset provenance, "
