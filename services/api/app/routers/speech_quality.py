@@ -50,6 +50,8 @@ async def transcribe_speech_asset(
     ))
     if asset is None:
         raise HTTPException(status_code=404, detail="فایل صوتی پیدا نشد.")
+    if asset.safety_status != "approved":
+        raise HTTPException(status_code=423, detail="فایل صوتی تا تأیید بررسی ایمنی در قرنطینه است.")
     if not asset.mime_type.startswith("audio/"):
         raise HTTPException(status_code=415, detail="فقط فایل صوتی قابل تبدیل به متن است.")
     # Local ASR is CPU-intensive; fail closed if Redis cannot enforce this limit.
