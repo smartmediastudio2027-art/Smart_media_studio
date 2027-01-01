@@ -88,7 +88,9 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
   const [message, setMessage] = useState("");
   const [engineReady, setEngineReady] = useState(false);
   const [checkingEngine, setCheckingEngine] = useState(true);
-  const [queueSummary, setQueueSummary] = useState<QueueSummary | null>(null);\n  const [previewText, setPreviewText] = useState("");\n  const [previewBusy, setPreviewBusy] = useState(false);
+  const [queueSummary, setQueueSummary] = useState<QueueSummary | null>(null);
+  const [previewText, setPreviewText] = useState("");
+  const [previewBusy, setPreviewBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -197,7 +199,23 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
     }
   }
 
-  async function previewOutput(assetId: string) {\n    setPreviewBusy(true);\n    setMessage("");\n    try {\n      const response = await fetch("/api/media/" + assetId + "/download", { cache: "no-store" });\n      if (!response.ok) throw new Error("preview");\n      const text = await response.text();\n      if (!text.trim()) throw new Error("empty");\n      setPreviewText(text);\n    } catch {\n      setMessage(labels.previewError);\n    } finally {\n      setPreviewBusy(false);\n    }\n  }\n\n  const statusLabel = job?.status === "queued" ? labels.queued
+  async function previewOutput(assetId: string) {
+    setPreviewBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/media/" + assetId + "/download", { cache: "no-store" });
+      if (!response.ok) throw new Error("preview");
+      const text = await response.text();
+      if (!text.trim()) throw new Error("empty");
+      setPreviewText(text);
+    } catch {
+      setMessage(labels.previewError);
+    } finally {
+      setPreviewBusy(false);
+    }
+  }
+
+  const statusLabel = job?.status === "queued" ? labels.queued
     : job?.status === "running" ? labels.running
     : job?.status === "succeeded" ? labels.succeeded
     : job?.status === "failed" ? labels.failed : "";
@@ -235,7 +253,8 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
       <span className="muted">ID: {job.id}</span>
       {job.provider_id && <span className="muted">Engine: {job.provider_id}</span>}
       {job.status === "failed" && job.last_error && <p className="notice">{job.last_error}</p>}
-      {job.status === "succeeded" && job.output_asset_id && <div className="generation-output-actions"><button type="button" className="secondary-button" disabled={previewBusy} onClick={() => void previewOutput(job.output_asset_id!)}>{previewBusy ? labels.previewLoading : labels.preview}</button><a href={"/api/media/" + job.output_asset_id + "/download"}>{labels.download}</a></div>}\n      {previewText && <pre className="generation-output-preview" dir={language === "fa" || language === "ar" ? "rtl" : "auto"}>{previewText}</pre>}
+      {job.status === "succeeded" && job.output_asset_id && <div className="generation-output-actions"><button type="button" className="secondary-button" disabled={previewBusy} onClick={() => void previewOutput(job.output_asset_id!)}>{previewBusy ? labels.previewLoading : labels.preview}</button><a href={"/api/media/" + job.output_asset_id + "/download"}>{labels.download}</a></div>}
+      {previewText && <pre className="generation-output-preview" dir={language === "fa" || language === "ar" ? "rtl" : "auto"}>{previewText}</pre>}
     </div>}
   </section>;
 }
