@@ -5,6 +5,7 @@ An empty path means no classifier is available.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from app.media_moderation import scan_media
@@ -15,7 +16,7 @@ def create_local_image_classifier(model_path: str | Path | None) -> OnnxImageCla
     """Load only an already-present local ONNX file explicitly selected by config."""
     if model_path is None or not str(model_path).strip():
         return None
-    path = Path(model_path).expanduser().absolute()
+    path = Path(os.path.abspath(Path(model_path).expanduser()))
     # Inspect every existing path component so a symlinked parent cannot hide
     # behind an otherwise regular model filename.
     if any(component.is_symlink() for component in (path, *path.parents)):
