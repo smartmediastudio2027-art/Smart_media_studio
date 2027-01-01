@@ -43,3 +43,10 @@ def scan_with_configured_local_model(
     """
     classifier = create_local_image_classifier(model_path)
     return scan_media(Path(media_path), modality, classifier, **scan_limits)
+
+
+def create_configured_local_image_classifier() -> OnnxImageClassifier | None:
+    """Load the model selected by application settings, without enabling approval."""
+    from app.config import settings
+
+    return create_local_image_classifier(settings.media_moderation_model_path)
