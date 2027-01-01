@@ -83,6 +83,10 @@ def test_project_is_not_visible_to_another_user(client):
 
 def test_media_upload_download_and_owner_isolation(client, monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    monkeypatch.setattr(
+        "app.routers.media.scan_file",
+        lambda *args, **kwargs: {"status": "clean", "scanner": "clamav", "infected": False},
+    )
     token = register_and_login(client, "media-owner@example.com")
     headers = {"Authorization": f"Bearer {token}"}
     uploaded = client.post(
@@ -100,6 +104,8 @@ def test_media_upload_download_and_owner_isolation(client, monkeypatch, tmp_path
     assert len(listed.json()) == 1
 
     assert asset["safety_status"] == "quarantined"
+    assert asset["malware_scan_status"] == "clean"
+    assert asset["malware_scan_result"] == "clamav:clean"
     downloaded = client.get(f"/api/v1/media/{asset['id']}/download", headers=headers)
     assert downloaded.status_code == 423
 
@@ -552,3 +558,50 @@ def test_video_subtitle_render_fails_closed_without_media_moderation(client, mon
     )
     assert response.status_code == 503
     assert "کنترل ایمنی رسانه" in response.json()["detail"]
+
+
+def test_infected_upload_is_recorded_but_remains_quarantined(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    monkeypatch.setattr(
+        "app.routers.media.scan_file",
+        lambda *args, **kwargs: {"status": "infected", "scanner": "clamav", "infected": True},
+    )
+    token = register_and_login(client, "media-infected@example.com")
+    uploaded = client.post(
+        "/api/v1/media",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("infected.png", b"\\x89PNG\\r\\n\\x1a\\nfake", "image/png")},
+    )
+    assert uploaded.status_code == 201
+    asset = uploaded.json()
+    assert asset["malware_scan_status"] == "infected"
+    assert asset["safety_status"] == "quarantined"
+    assert client.get(
+        f"/api/v1/media/{asset['id']}/download",
+        headers={"Authorization": f"Bearer {token}"},
+    ).status_code == 423
+
+
+def test_unavailable_malware_scanner_fails_closed_and_keeps_quarantine(client, monkeypatch, tmp_path):
+    from app.malware_scan import MalwareScanError
+
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+
+    def unavailable(*args, **kwargs):
+        raise MalwareScanError("scanner unavailable")
+
+    monkeypatch.setattr("app.routers.media.scan_file", unavailable)
+    token = register_and_login(client, "media-scan-error@example.com")
+    uploaded = client.post(
+        "/api/v1/media",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("unknown.png", b"\\x89PNG\\r\\n\\x1a\\ndata", "image/png")},
+    )
+    assert uploaded.status_code == 201
+    asset = uploaded.json()
+    assert asset["malware_scan_status"] == "error"
+    assert asset["safety_status"] == "quarantined"
+    assert client.get(
+        f"/api/v1/media/{asset['id']}/preview",
+        headers={"Authorization": f"Bearer {token}"},
+    ).status_code == 423
