@@ -216,7 +216,28 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
     }
   }
 
-  async function copyPreview() {\n    try {\n      await navigator.clipboard.writeText(previewText);\n      setMessage(labels.copied);\n    } catch {\n      setMessage(labels.copyError);\n    }\n  }\n\n  function downloadEditedPreview() {\n    const blob = new Blob([previewText], { type: "text/plain;charset=utf-8" });\n    const url = URL.createObjectURL(blob);\n    const anchor = document.createElement("a");\n    anchor.href = url;\n    anchor.download = "tibraai-edited-text.txt";\n    document.body.appendChild(anchor);\n    anchor.click();\n    anchor.remove();\n    URL.revokeObjectURL(url);\n  }\n\n  const statusLabel = job?.status === "queued" ? labels.queued
+  async function copyPreview() {
+    try {
+      await navigator.clipboard.writeText(previewText);
+      setMessage(labels.copied);
+    } catch {
+      setMessage(labels.copyError);
+    }
+  }
+
+  function downloadEditedPreview() {
+    const blob = new Blob([previewText], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "tibraai-edited-text.txt";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  const statusLabel = job?.status === "queued" ? labels.queued
     : job?.status === "running" ? labels.running
     : job?.status === "succeeded" ? labels.succeeded
     : job?.status === "failed" ? labels.failed : "";
