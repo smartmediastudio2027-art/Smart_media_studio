@@ -140,7 +140,7 @@ def test_account_media_purge_removes_only_owned_safe_files(client, monkeypatch, 
         }
         db.commit()
         assert not stored_path.exists()
-        assert db.get(__import__("app.models", fromlist=["MediaAsset"]).MediaAsset, asset_id) is None
+        assert db.get(MediaAsset, asset_id) is None
     finally:
         db.close()
 
