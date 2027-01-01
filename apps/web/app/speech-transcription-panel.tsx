@@ -264,7 +264,7 @@ export default function SpeechTranscriptionPanel({ locale, media }: { locale: Lo
             <button type="button" onClick={() => setTrimStart(playbackTime.toFixed(1))} disabled={!videoDuration}>{strings.setTrimStartHere}</button>
             <button type="button" onClick={() => setTrimEnd(playbackTime.toFixed(1))} disabled={!videoDuration}>{strings.setTrimEndHere}</button>
           </div>
-          <button type="button" className="speech-render-button" disabled={!videoAssetId || trimBusy} onClick={() => void trimSelectedVideo()}>{trimBusy ? strings.trimming : strings.trimAction}</button>
+          <button type="button" className="speech-render-button" disabled={!videoAssetId || !videoDuration || previewError || trimBusy} onClick={() => void trimSelectedVideo()}>{trimBusy ? strings.trimming : strings.trimAction}</button>
         </div>
       </div>}
       {editedSegments.length > 0 && <div className="speech-segments">
