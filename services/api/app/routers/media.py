@@ -9,7 +9,6 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import content_safety
-from app.asr import ASRError, ASRNotConfiguredError, ASRTimeoutError, transcribe_persian_audio
 from app.config import settings
 from app.db import get_db
 from app.dependencies import get_current_user
@@ -219,51 +218,6 @@ def preview_media(
         content_disposition_type="inline",
         headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
     )
-
-
-@router.post("/{asset_id}/transcribe")
-async def transcribe_media(
-    asset_id: str,
-    request: Request,
-    user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> dict:
-    """Transcribe an approved, owner-scoped audio/video asset with the opt-in local ASR engine."""
-    enforce_rate_limit(request, "media-transcription", user.id, 3, 600)
-    if not content_safety.NON_TEXT_MODERATION_READY:
-        raise HTTPException(
-            status_code=503,
-            detail="رونویسی تا آماده‌شدن کنترل ایمنی رسانه غیرفعال است.",
-        )
-    asset = db.scalar(select(MediaAsset).where(
-        MediaAsset.id == asset_id, MediaAsset.owner_id == user.id
-    ))
-    if asset is None:
-        raise HTTPException(status_code=404, detail="فایل پیدا نشد.")
-    if asset.safety_status != "approved":
-        raise HTTPException(status_code=423, detail="فایل ورودی هنوز تأیید ایمنی نشده است.")
-    if not (asset.mime_type.startswith("audio/") or asset.mime_type.startswith("video/")):
-        raise HTTPException(status_code=415, detail="رونویسی فقط برای فایل صوتی یا ویدئویی فعال است.")
-    root = media_directory().resolve()
-    source = (root / asset.stored_filename).resolve()
-    if source.parent != root or not source.is_file():
-        raise HTTPException(status_code=404, detail="محتوای فایل در دسترس نیست.")
-    try:
-        result = await transcribe_persian_audio(source, settings)
-    except ASRNotConfiguredError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except ASRTimeoutError as exc:
-        raise HTTPException(status_code=504, detail=str(exc)) from exc
-    except ASRError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return {
-        "asset_id": asset.id,
-        "language": "fa",
-        "transcript": result["transcript"],
-        "segments": result["segments"],
-        "duration_seconds": result["duration_seconds"],
-        "engine": result["engine"],
-    }
 
 
 @router.post("/{asset_id}/burn-subtitles", status_code=status.HTTP_201_CREATED)
