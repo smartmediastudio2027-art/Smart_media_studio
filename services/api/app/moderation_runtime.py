@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from app.media_moderation import scan_media
 from app.onnx_image_classifier import OnnxImageClassifier
 
 
@@ -20,3 +21,18 @@ def create_local_image_classifier(model_path: str | Path | None) -> OnnxImageCla
     if not path.is_file():
         raise ValueError("Configured moderation model file does not exist.")
     return OnnxImageClassifier(path)
+
+
+def scan_with_configured_local_model(
+    media_path: str | Path,
+    modality: str,
+    model_path: str | Path | None,
+    **scan_limits: object,
+) -> dict:
+    """Run the fail-closed scanner with the explicitly configured local model.
+
+    This is an opt-in integration seam for controlled tests and future worker
+    wiring. It does not approve MediaAsset records or change API readiness.
+    """
+    classifier = create_local_image_classifier(model_path)
+    return scan_media(Path(media_path), modality, classifier, **scan_limits)
