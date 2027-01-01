@@ -192,3 +192,24 @@ def test_rejects_invalid_frame_storage_limits(tmp_path):
     with pytest.raises(ValueError):
         scan_media(media, "image", SafeClassifier(), max_frame_bytes=1024,
                    max_total_frame_bytes=512)
+
+
+def test_ffmpeg_failure_does_not_allow_media(tmp_path, monkeypatch):
+    media = tmp_path / "image.png"
+    media.write_bytes(b"image")
+    def failed_decode(command, *, timeout):
+        raise MediaModerationError("decode failed")
+    monkeypatch.setattr("app.media_moderation._run", failed_decode)
+    with pytest.raises(MediaModerationError):
+        scan_media(media, "image", SafeClassifier())
+
+
+def test_rejects_classifier_score_outside_probability_range(tmp_path, monkeypatch):
+    media = tmp_path / "image.png"
+    media.write_bytes(b"image")
+    monkeypatch.setattr("app.media_moderation._run", fake_image_decode)
+    class OutOfRangeClassifier:
+        def predict_unsafe_score(self, image_path):
+            return 1.01
+    with pytest.raises(MediaModerationError, match="outside the valid range"):
+        scan_media(media, "image", OutOfRangeClassifier())
