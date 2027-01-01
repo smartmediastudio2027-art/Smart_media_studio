@@ -1,11 +1,13 @@
 """Transactional account lifecycle primitives."""
 
 from datetime import datetime, timezone
+from pathlib import Path
 
-from sqlalchemy import update
+from sqlalchemy import select, update
+
 from sqlalchemy.orm import Session
 
-from app.models import GenerationJob
+from app.models import GenerationJob, MediaAsset
 
 
 def cancel_active_generation_jobs(
@@ -44,3 +46,63 @@ def cancel_active_generation_jobs(
         .execution_options(synchronize_session=False)
     )
     return result.rowcount or 0
+
+
+
+def purge_account_media(
+    db: Session,
+    owner_id: str,
+    media_root: Path,
+) -> dict[str, int]:
+    """Delete an inactive account's media files and rows, safely and retryably.
+
+    Files are removed before their database rows. If unlink fails, that asset
+    remains in the database so a later maintenance retry can try again. Missing
+    files are treated as already removed. Only direct regular files under the
+    configured media root are eligible; symlinks and path-like names are kept.
+    The caller owns the transaction and must commit the row deletions.
+    """
+    if not owner_id or len(owner_id) > 36:
+        raise ValueError("owner_id must contain 1..36 characters")
+    root = media_root.resolve()
+    if not root.exists() or not root.is_dir():
+        return {"deleted_assets": 0, "failed_assets": 0, "bytes_reclaimed": 0}
+
+    assets = db.scalars(
+        select(MediaAsset).where(MediaAsset.owner_id == owner_id)
+    ).all()
+    deleted_assets = 0
+    failed_assets = 0
+    bytes_reclaimed = 0
+
+    for asset in assets:
+        name = asset.stored_filename
+        if not name or Path(name).name != name or name in {".", ".."}:
+            failed_assets += 1
+            continue
+        candidate = root / name
+        try:
+            if candidate.is_symlink():
+                failed_assets += 1
+                continue
+            resolved = candidate.resolve(strict=False)
+            if resolved.parent != root:
+                failed_assets += 1
+                continue
+            if candidate.exists():
+                stat = candidate.stat(follow_symlinks=False)
+                if not candidate.is_file():
+                    failed_assets += 1
+                    continue
+                candidate.unlink()
+                bytes_reclaimed += stat.st_size
+            db.delete(asset)
+            deleted_assets += 1
+        except OSError:
+            failed_assets += 1
+
+    return {
+        "deleted_assets": deleted_assets,
+        "failed_assets": failed_assets,
+        "bytes_reclaimed": bytes_reclaimed,
+    }
