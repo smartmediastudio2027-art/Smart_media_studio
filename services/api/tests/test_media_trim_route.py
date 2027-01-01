@@ -98,7 +98,7 @@ def test_trim_route_creates_verified_private_clip_for_approved_owner(client, mon
         headers=headers,
         files={"file": (
             "source.mp4",
-            b"\\x00\\x00\\x00\\x18ftypisom" + (b"video-data" * 8),
+            b"\x00\x00\x00\x18ftypisom" + (b"video-data" * 8),
             "video/mp4",
         )},
     )
@@ -143,7 +143,7 @@ def test_trim_route_is_owner_scoped_and_rejects_quarantined_source(client, monke
         headers=owner_headers,
         files={"file": (
             "source.mp4",
-            b"\\x00\\x00\\x00\\x18ftypisom" + (b"video-data" * 8),
+            b"\x00\x00\x00\x18ftypisom" + (b"video-data" * 8),
             "video/mp4",
         )},
     )
@@ -193,7 +193,7 @@ def test_trim_route_removes_partial_output_when_ffmpeg_fails(client, monkeypatch
         headers=headers,
         files={"file": (
             "source.mp4",
-            b"\\x00\\x00\\x00\\x18ftypisom" + (b"video-data" * 8),
+            b"\x00\x00\x00\x18ftypisom" + (b"video-data" * 8),
             "video/mp4",
         )},
     )
