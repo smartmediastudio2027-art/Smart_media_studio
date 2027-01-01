@@ -238,3 +238,15 @@ Authenticated users can run `POST /api/v1/quality/assets/{asset_id}` from the me
 ### وضعیت کنترل ایمنی محتوا
 
 وضعیت واقعی کنترل‌های ایمنی از مسیر `GET /api/v1/capabilities/safety` قابل مشاهده است. تا تکمیل اعتبارسنجی مستقل و اتصال کنترل رسانه به API/Worker، تولید تصویر، ویدئو و صدا به‌صورت fail-closed غیرفعال می‌ماند. جزئیات در [سیاست ایمنی محتوا](docs/CONTENT_SAFETY_POLICY.md) و [راهنمای ارزیابی مدل رسانه](docs/MEDIA_MODERATION_BENCHMARK.md) آمده است.
+
+## راه‌اندازی اختیاری موتور متن محلی (بدون سرویس پولی)
+
+موتور Ollama به‌صورت پیش‌فرض خاموش است و هیچ مدلی خودکار دانلود نمی‌شود. برای فعال‌سازی آگاهانه روی میزبان دارای Docker و منابع سخت‌افزاری کافی:
+
+1. در فایل محلی `.env` مقدار `OLLAMA_ENABLED=true` را قرار دهید؛ این فایل را در Git ثبت نکنید.
+2. سرویس محلی را اجرا کنید: `docker compose --profile local-ai up -d ollama`
+3. فقط در صورت تصمیم صریح به دریافت وزن مدل، دستور زیر را اجرا کنید: `docker compose --profile local-ai run --rm ollama-model-setup`. این مرحله مدل مجاز `qwen2.5:1.5b` را از مخزن Ollama دریافت می‌کند و ممکن است اینترنت و فضای دیسک مصرف کند.
+4. API و Worker را با تنظیم جدید بازسازی کنید: `docker compose up -d --build --force-recreate api worker`
+5. در `GET /api/v1/capabilities/providers` سلامت موتور و در دسترس بودن مدل را بررسی کنید؛ وضعیت healthy فقط حضور daemon و مدل را تأیید می‌کند و جای آزمون واقعی تولید متن فارسی را نمی‌گیرد.
+
+برای خاموش‌کردن موتور، مقدار `OLLAMA_ENABLED=false` را در `.env` قرار دهید و API/Worker را دوباره بسازید. هیچ‌یک از مراحل بالا سرویس یا API پولی فعال نمی‌کند. دریافت مدل، مرحله‌ای جداگانه و اختیاری است.
