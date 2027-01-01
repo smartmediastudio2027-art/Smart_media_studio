@@ -107,6 +107,7 @@ def _persist_text_output(db, owner_id: str, job_id: str, output_text: str) -> tu
         stored_filename=stored_name,
         mime_type="text/plain",
         size_bytes=len(encoded),
+        safety_status="approved",
     )
     db.add(asset)
     db.flush()
