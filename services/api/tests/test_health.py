@@ -99,10 +99,9 @@ def test_media_upload_download_and_owner_isolation(client, monkeypatch, tmp_path
     assert listed.status_code == 200
     assert len(listed.json()) == 1
 
+    assert asset["safety_status"] == "quarantined"
     downloaded = client.get(f"/api/v1/media/{asset['id']}/download", headers=headers)
-    assert downloaded.status_code == 200
-    assert downloaded.content == b"\x89PNG\r\n\x1a\nfake-image-data"
-    assert downloaded.headers["content-disposition"].startswith("attachment")
+    assert downloaded.status_code == 423
 
     other_token = register_and_login(client, "media-other@example.com")
     other_headers = {"Authorization": f"Bearer {other_token}"}
@@ -250,11 +249,7 @@ def test_video_preview_is_inline_and_owner_scoped(client, monkeypatch, tmp_path)
     asset_id = uploaded.json()["id"]
 
     preview = client.get(f"/api/v1/media/{asset_id}/preview", headers=headers)
-    assert preview.status_code == 200
-    assert preview.content == payload
-    assert preview.headers["content-type"].startswith("video/mp4")
-    assert preview.headers["content-disposition"].startswith("inline")
-    assert preview.headers["cache-control"] == "private, no-store"
+    assert preview.status_code == 423
 
     other_token = register_and_login(client, "video-other@example.com")
     forbidden = client.get(
