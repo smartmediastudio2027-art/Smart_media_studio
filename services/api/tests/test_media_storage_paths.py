@@ -80,7 +80,7 @@ def test_delete_does_not_follow_symlink_outside_media_directory(
     client, monkeypatch, tmp_path
 ):
     token, asset_id, media_dir = _uploaded_asset(
-        client, tmp_path, "media-symlink-delete@example.com"
+        client, monkeypatch, tmp_path, "media-symlink-delete@example.com"
     )
     outside = tmp_path / "outside-delete-target.bin"
     outside.write_bytes(b"keep-this-file")
