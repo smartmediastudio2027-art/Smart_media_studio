@@ -28,6 +28,16 @@ app.add_middleware(
 
 
 @app.middleware("http")
+async def private_media_no_store(request: Request, call_next):
+    response = await call_next(request)
+    media_prefix = f"{settings.api_prefix}/media"
+    if request.url.path == media_prefix or request.url.path.startswith(media_prefix + "/"):
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
+
+@app.middleware("http")
 async def reject_oversized_declared_requests(request: Request, call_next):
     # Allow 1 MiB for multipart boundaries and headers around a 50 MiB media file.
     content_length = request.headers.get("content-length")
