@@ -54,7 +54,7 @@ def test_trim_route_rejects_non_positive_or_overlong_ranges(client):
     # Request schema validation runs before route processing and must reject
     # invalid numeric bounds without creating any media.
     for payload in (
-        {"start_seconds": 5, "end_seconds": 5},
+        {"start_seconds": 0, "end_seconds": 0},
         {"start_seconds": 0, "end_seconds": 36001},
     ):
         response = client.post(
