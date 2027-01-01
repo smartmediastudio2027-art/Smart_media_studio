@@ -150,7 +150,15 @@ async def upload_media(
             malware_result = await asyncio.to_thread(
                 scan_file, target, max_bytes=settings.media_max_bytes
             )
-            malware_status = malware_result["status"]
+            malware_status = malware_result.get("status") if isinstance(malware_result, dict) else None
+            infected = malware_result.get("infected") if isinstance(malware_result, dict) else None
+            if (
+                malware_status not in {"clean", "infected"}
+                or not isinstance(infected, bool)
+                or infected != (malware_status == "infected")
+                or malware_result.get("scanner") != "clamav"
+            ):
+                raise MalwareScanError("Local malware scanner returned an invalid result.")
             malware_summary = f"clamav:{malware_status}"
         except MalwareScanError:
             malware_status = "error"
