@@ -213,3 +213,18 @@ def test_rejects_classifier_score_outside_probability_range(tmp_path, monkeypatc
             return 1.01
     with pytest.raises(MediaModerationError, match="outside the valid range"):
         scan_media(media, "image", OutOfRangeClassifier())
+
+
+def test_ignores_malformed_model_fingerprint(tmp_path, monkeypatch):
+    media = tmp_path / "image.png"
+    media.write_bytes(b"image")
+    monkeypatch.setattr("app.media_moderation._run", fake_image_decode)
+
+    class MalformedFingerprintClassifier:
+        model_sha256 = "z" * 64
+
+        def predict_unsafe_score(self, image_path):
+            return 0.01
+
+    result = scan_media(media, "image", MalformedFingerprintClassifier())
+    assert "model_sha256" not in result
