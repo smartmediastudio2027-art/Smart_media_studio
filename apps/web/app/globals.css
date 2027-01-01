@@ -595,3 +595,12 @@ footer{margin-top:38px;padding-top:20px}
 .generation-template-picker>div{display:flex;gap:8px;flex-wrap:wrap}
 .generation-template-picker .secondary-button{font-size:12px;min-height:38px}
 @media(max-width:520px){.generation-template-picker>div{display:grid;grid-template-columns:1fr 1fr}.generation-template-picker .secondary-button{width:100%;white-space:normal}}
+
+.generation-job-history{margin-top:22px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2)}
+.generation-job-history h3{margin:0 0 12px;font-size:15px}
+.generation-job-history ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.generation-job-history li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.generation-job-history li>div{display:grid;gap:4px;min-width:0}
+.generation-job-history li strong{font-size:12px}
+.generation-job-history li span{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:520px}
+@media(max-width:520px){.generation-job-history li{align-items:flex-start}.generation-job-history li span{max-width:210px}.generation-job-history li button{flex-shrink:0}}
