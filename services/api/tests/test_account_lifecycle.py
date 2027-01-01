@@ -4,7 +4,7 @@ from sqlalchemy import select
 
 from app.job_queue import claim_next_job, finish_job
 from app.account_lifecycle import cancel_active_generation_jobs, purge_account_media
-from app.models import GenerationJob, User
+from app.models import GenerationJob, MediaAsset, User
 from conftest import TestingSession
 from test_health import register_and_login
 
@@ -127,7 +127,7 @@ def test_account_media_purge_removes_only_owned_safe_files(client, monkeypatch, 
 
     db = TestingSession()
     try:
-        asset = db.get(__import__("app.models", fromlist=["MediaAsset"]).MediaAsset, asset_id)
+        asset = db.get(MediaAsset, asset_id)
         assert asset is not None
         stored_path = tmp_path / asset.stored_filename
         assert stored_path.is_file()
