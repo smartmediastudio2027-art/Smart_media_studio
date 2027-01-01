@@ -72,6 +72,8 @@ def stored_media_path(stored_filename: str) -> Path | None:
         or not stored_filename
         or Path(stored_filename).name != stored_filename
         or stored_filename in {".", ".."}
+        or "\\" in stored_filename
+        or "\x00" in stored_filename
     ):
         return None
     root = media_directory()
@@ -81,7 +83,7 @@ def stored_media_path(stored_filename: str) -> Path | None:
         return None
     try:
         resolved = candidate.resolve(strict=True)
-    except OSError:
+    except (OSError, RuntimeError, ValueError):
         return None
     if resolved.parent != root or not resolved.is_file():
         return None
