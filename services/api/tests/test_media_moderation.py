@@ -228,3 +228,17 @@ def test_ignores_malformed_model_fingerprint(tmp_path, monkeypatch):
 
     result = scan_media(media, "image", MalformedFingerprintClassifier())
     assert "model_sha256" not in result
+
+
+@pytest.mark.parametrize("invalid_score", ["0.01", True, None])
+def test_rejects_non_numeric_moderation_scores(tmp_path, monkeypatch, invalid_score):
+    media = tmp_path / "image.png"
+    media.write_bytes(b"image")
+    monkeypatch.setattr("app.media_moderation._run", fake_image_decode)
+
+    class MalformedClassifier:
+        def predict_unsafe_score(self, image_path):
+            return invalid_score
+
+    with pytest.raises(MediaModerationError, match="not a numeric probability"):
+        scan_media(media, "image", MalformedClassifier())
