@@ -47,7 +47,10 @@ def test_trim_route_fails_closed_even_for_approved_video(client, monkeypatch, tm
     finally:
         db.close()
 
-def test_trim_route_rejects_non_positive_or_overlong_ranges(client):
+def test_trim_route_rejects_non_positive_or_overlong_ranges(client, monkeypatch):
+    from app import content_safety
+
+    monkeypatch.setattr(content_safety, "NON_TEXT_MODERATION_READY", True)
     token = register_and_login(client, "trim-range-validation@example.com")
     headers = {"Authorization": f"Bearer {token}"}
     # Request schema validation runs before route processing and must reject
@@ -55,6 +58,7 @@ def test_trim_route_rejects_non_positive_or_overlong_ranges(client):
     for payload in (
         {"start_seconds": 0, "end_seconds": 0},
         {"start_seconds": 0, "end_seconds": 36001},
+        {"start_seconds": 0, "end_seconds": 601},
     ):
         response = client.post(
             "/api/v1/media/not-a-real-asset/trim",
