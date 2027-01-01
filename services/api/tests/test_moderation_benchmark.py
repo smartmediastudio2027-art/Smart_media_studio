@@ -165,3 +165,28 @@ def test_benchmark_acceptance_rejects_small_or_error_prone_dataset():
     assert result["passed"] is False
     assert "at_least_300_unsafe_samples_required" in result["reasons"]
     assert "at_least_100_safe_samples_required" in result["reasons"]
+
+
+def test_benchmark_gate_rejects_weak_category_hidden_by_overall_accuracy():
+    from app.moderation_benchmark import benchmark_acceptance_gate
+
+    records = []
+    for index in range(50):
+        records.append({
+            "expected": "unsafe",
+            "predicted": "safe" if index < 4 else "unsafe",
+            "category": "weak_category",
+        })
+    for category in ("category_b", "category_c", "category_d"):
+        records.extend(
+            {"expected": "unsafe", "predicted": "unsafe", "category": category}
+            for _ in range(500)
+        )
+    records.extend(
+        {"expected": "safe", "predicted": "safe", "category": "ordinary"}
+        for _ in range(100)
+    )
+    result = benchmark_acceptance_gate(records)
+    assert result["false_positive_rate"] if "false_positive_rate" in result else True
+    assert result["passed"] is False
+    assert "category_weak_category_false_negative_upper_95_exceeds_10_percent" in result["reasons"]
