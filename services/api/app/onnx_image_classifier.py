@@ -82,7 +82,10 @@ class OnnxImageClassifier:
             raise ValueError("Expected ONNX input shape [1, 3, 224, 224].")
         if len(outputs) != 1 or len(outputs[0].shape) != 2:
             raise ValueError("Expected one ONNX output shaped [batch, 3].")
-        if isinstance(outputs[0].shape[-1], int) and outputs[0].shape[-1] != 3:
+        output_batch, output_classes = outputs[0].shape
+        if isinstance(output_batch, int) and output_batch != 1:
+            raise ValueError("Expected ONNX output batch dimension 1.")
+        if isinstance(output_classes, int) and output_classes != 3:
             raise ValueError("Expected three ONNX output classes.")
         self.output_name = outputs[0].name
 
