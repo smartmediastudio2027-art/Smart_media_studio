@@ -65,6 +65,8 @@ def public_asset(asset: MediaAsset) -> dict:
         "filename": asset.original_filename,
         "mime_type": asset.mime_type,
         "size_bytes": asset.size_bytes,
+        "safety_status": asset.safety_status,
+        "safety_checked_at": asset.safety_checked_at,
         "created_at": asset.created_at,
     }
 
@@ -161,6 +163,8 @@ def download_media(
     asset = db.scalar(select(MediaAsset).where(MediaAsset.id == asset_id, MediaAsset.owner_id == user.id))
     if asset is None:
         raise HTTPException(status_code=404, detail="فایل پیدا نشد.")
+    if asset.safety_status != "approved":
+        raise HTTPException(status_code=423, detail="این فایل تا تأیید بررسی ایمنی در قرنطینه است.")
     path = media_directory() / asset.stored_filename
     if not path.is_file():
         raise HTTPException(status_code=404, detail="محتوای فایل در دسترس نیست.")
@@ -182,6 +186,8 @@ def preview_media(
     asset = db.scalar(select(MediaAsset).where(MediaAsset.id == asset_id, MediaAsset.owner_id == user.id))
     if asset is None:
         raise HTTPException(status_code=404, detail="فایل پیدا نشد.")
+    if asset.safety_status != "approved":
+        raise HTTPException(status_code=423, detail="این فایل تا تأیید بررسی ایمنی در قرنطینه است.")
     if not asset.mime_type.startswith("video/"):
         raise HTTPException(status_code=415, detail="پیش‌نمایش فقط برای فایل ویدئویی فعال است.")
     path = media_directory() / asset.stored_filename
@@ -218,6 +224,8 @@ async def burn_subtitles(
     ))
     if asset is None:
         raise HTTPException(status_code=404, detail="فایل پیدا نشد.")
+    if asset.safety_status != "approved":
+        raise HTTPException(status_code=423, detail="فایل ورودی هنوز تأیید ایمنی نشده است.")
     if not asset.mime_type.startswith("video/"):
         raise HTTPException(status_code=415, detail="فقط فایل ویدئویی قابل پردازش است.")
 
