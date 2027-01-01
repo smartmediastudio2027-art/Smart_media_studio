@@ -239,3 +239,10 @@ def test_load_manifest_rejects_unsafe_category_metadata(tmp_path, category):
         writer.writerow({"path": "sample.jpg", "expected": "safe", "category": category})
     with pytest.raises(ValueError, match="expected/category"):
         load_manifest(manifest, root)
+
+
+
+@pytest.mark.parametrize("scores", [["0.1", 0.2, 0.7], [True, 0.0, 0.0]])
+def test_classify_probabilities_rejects_coercible_but_non_numeric_scores(scores):
+    with pytest.raises(ValueError, match="numeric"):
+        classify_probabilities(scores)
