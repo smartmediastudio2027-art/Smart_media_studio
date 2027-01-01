@@ -178,3 +178,47 @@ def test_malformed_malware_scanner_result_is_recorded_as_error_and_stays_quarant
     assert response.status_code == 201
     assert response.json()["malware_scan_status"] == "error"
     assert response.json()["safety_status"] == "quarantined"
+
+
+def test_upload_enforces_size_limit_after_first_stream_chunk(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    monkeypatch.setattr(settings, "media_max_bytes", 1_500_000)
+    token = register_and_login(client, "upload-stream-limit@example.com")
+    large_png = b"\x89PNG\r\n\x1a\n" + (b"x" * 2_000_000)
+
+    response = client.post(
+        "/api/v1/media",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("large.png", large_png, "image/png")},
+    )
+
+    assert response.status_code == 413
+    assert list(tmp_path.iterdir()) == []
+    db = TestingSession()
+    try:
+        assert db.query(MediaAsset).count() == 0
+    finally:
+        db.close()
+
+
+def test_upload_quota_rejection_removes_stored_file_and_creates_no_asset(
+    client, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    monkeypatch.setattr(settings, "media_user_quota_bytes", len(PNG) - 1)
+    token = register_and_login(client, "upload-quota-cleanup@example.com")
+
+    response = client.post(
+        "/api/v1/media",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("picture.png", PNG, "image/png")},
+    )
+
+    assert response.status_code == 413
+    assert response.json()["detail"]["code"] == "storage_quota_exceeded"
+    assert list(tmp_path.iterdir()) == []
+    db = TestingSession()
+    try:
+        assert db.query(MediaAsset).count() == 0
+    finally:
+        db.close()
