@@ -570,7 +570,7 @@ def test_infected_upload_is_recorded_but_remains_quarantined(client, monkeypatch
     uploaded = client.post(
         "/api/v1/media",
         headers={"Authorization": f"Bearer {token}"},
-        files={"file": ("infected.png", b"\\x89PNG\\r\\n\\x1a\\nfake", "image/png")},
+        files={"file": ("infected.png", bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"fake", "image/png")},
     )
     assert uploaded.status_code == 201
     asset = uploaded.json()
@@ -595,7 +595,7 @@ def test_unavailable_malware_scanner_fails_closed_and_keeps_quarantine(client, m
     uploaded = client.post(
         "/api/v1/media",
         headers={"Authorization": f"Bearer {token}"},
-        files={"file": ("unknown.png", b"\\x89PNG\\r\\n\\x1a\\ndata", "image/png")},
+        files={"file": ("unknown.png", bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"data", "image/png")},
     )
     assert uploaded.status_code == 201
     asset = uploaded.json()
