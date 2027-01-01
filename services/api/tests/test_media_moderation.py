@@ -159,3 +159,36 @@ def test_scan_result_records_model_fingerprint_when_available(tmp_path, monkeypa
 
     result = scan_media(media, "image", FingerprintedClassifier())
     assert result["model_sha256"] == "a" * 64
+
+
+def test_rejects_extracted_frame_larger_than_per_frame_budget(tmp_path, monkeypatch):
+    media = tmp_path / "image.png"
+    media.write_bytes(b"image")
+    def oversized_frame(command, *, timeout):
+        Path(command[-1]).write_bytes(b"x" * 11)
+    monkeypatch.setattr("app.media_moderation._run", oversized_frame)
+    with pytest.raises(MediaModerationError, match="memory budget"):
+        scan_media(media, "image", SafeClassifier(), max_frame_bytes=10, max_total_frame_bytes=20)
+
+
+def test_rejects_video_frames_over_total_storage_budget(tmp_path, monkeypatch):
+    media = tmp_path / "video.mp4"
+    media.write_bytes(b"video")
+    def excessive_frames(command, *, timeout):
+        pattern = Path(command[-1])
+        for index in range(1, 4):
+            (pattern.parent / f"frame-{index:06d}.jpg").write_bytes(b"x" * 8)
+    monkeypatch.setattr("app.media_moderation._run", excessive_frames)
+    with pytest.raises(MediaModerationError, match="memory budget"):
+        scan_media(media, "video", SafeClassifier(), max_frames=3,
+                   max_frame_bytes=8, max_total_frame_bytes=16)
+
+
+def test_rejects_invalid_frame_storage_limits(tmp_path):
+    media = tmp_path / "image.png"
+    media.write_bytes(b"image")
+    with pytest.raises(ValueError):
+        scan_media(media, "image", SafeClassifier(), max_frame_bytes=8 * 1024 * 1024 + 1)
+    with pytest.raises(ValueError):
+        scan_media(media, "image", SafeClassifier(), max_frame_bytes=1024,
+                   max_total_frame_bytes=512)
