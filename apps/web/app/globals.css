@@ -607,3 +607,31 @@ footer{margin-top:38px;padding-top:20px}
 
 .generation-history-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:520px){.generation-history-actions{display:grid;min-width:112px}.generation-history-actions button{width:100%;font-size:11px;padding-inline:8px}}
+
+
+.speech-trim-tools {
+  display: grid;
+  gap: 0.8rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line, #d8dce5);
+  border-radius: 14px;
+}
+.speech-trim-tools h4 { margin: 0; }
+.speech-trim-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+.speech-trim-fields label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+}
+.speech-trim-fields input {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 520px) {
+  .speech-trim-fields { grid-template-columns: 1fr; }
+}
