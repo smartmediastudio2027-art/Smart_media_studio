@@ -69,3 +69,39 @@ def test_render_subtitles_rejects_output_at_size_limit(monkeypatch, tmp_path):
     monkeypatch.setattr("app.subtitle_render.subprocess.run", fake_run)
     with pytest.raises(RuntimeError):
         render_subtitles(source, srt, output, timeout=5, max_output_bytes=10)
+
+
+
+def test_render_trimmed_video_uses_bounded_numeric_arguments(monkeypatch, tmp_path):
+    from app.subtitle_render import render_trimmed_video
+
+    source = tmp_path / "input.mp4"
+    output = tmp_path / "clip.mp4"
+    source.write_bytes(b"video")
+
+    def fake_run(command, **kwargs):
+        assert command[0] == "ffmpeg"
+        assert command[command.index("-ss") + 1] == "2.500"
+        assert command[command.index("-t") + 1] == "7.500"
+        assert "-fs" in command
+        output.write_bytes(b"clip")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr("app.subtitle_render.subprocess.run", fake_run)
+    render_trimmed_video(source, output, 2.5, 10, timeout=5, max_output_bytes=100)
+    assert output.read_bytes() == b"clip"
+
+
+@pytest.mark.parametrize("start,end", [
+    (-1, 2),
+    (2, 2),
+    (4, 3),
+    (0, 601),
+    (float("nan"), 2),
+    (0, float("inf")),
+])
+def test_render_trimmed_video_rejects_invalid_ranges(tmp_path, start, end):
+    from app.subtitle_render import render_trimmed_video
+
+    with pytest.raises(ValueError):
+        render_trimmed_video(tmp_path / "input.mp4", tmp_path / "clip.mp4", start, end)
