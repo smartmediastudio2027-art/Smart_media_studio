@@ -3,9 +3,7 @@ from app.models import MediaAsset
 from conftest import TestingSession
 from test_health import register_and_login
 
-
 def test_trim_route_fails_closed_even_for_approved_video(client, monkeypatch, tmp_path):
-    from app.config import settings
     from app import content_safety
 
     monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
@@ -49,7 +47,6 @@ def test_trim_route_fails_closed_even_for_approved_video(client, monkeypatch, tm
     finally:
         db.close()
 
-
 def test_trim_route_rejects_non_positive_or_overlong_ranges(client):
     token = register_and_login(client, "trim-range-validation@example.com")
     headers = {"Authorization": f"Bearer {token}"}
@@ -65,8 +62,6 @@ def test_trim_route_rejects_non_positive_or_overlong_ranges(client):
             json=payload,
         )
         assert response.status_code == 422
-
-
 
 def test_trim_route_creates_verified_private_clip_for_approved_owner(client, monkeypatch, tmp_path):
     from types import SimpleNamespace
@@ -136,7 +131,6 @@ def test_trim_route_creates_verified_private_clip_for_approved_owner(client, mon
     finally:
         db.close()
 
-
 def test_trim_route_is_owner_scoped_and_rejects_quarantined_source(client, monkeypatch, tmp_path):
     from app import content_safety
 
@@ -171,8 +165,6 @@ def test_trim_route_is_owner_scoped_and_rejects_quarantined_source(client, monke
     )
     assert quarantined_response.status_code == 423
     assert len(list(tmp_path.iterdir())) == 1
-
-
 
 def test_trim_route_removes_partial_output_when_ffmpeg_fails(client, monkeypatch, tmp_path):
     from types import SimpleNamespace
