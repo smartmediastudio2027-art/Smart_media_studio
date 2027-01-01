@@ -6,6 +6,7 @@ returns a score in [0, 1]. Missing/failed classifiers never produce an allow.
 from __future__ import annotations
 
 import math
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -130,6 +131,6 @@ def scan_media(
         ],
     }
     model_fingerprint = getattr(classifier, "model_sha256", None)
-    if isinstance(model_fingerprint, str) and len(model_fingerprint) == 64:
+    if isinstance(model_fingerprint, str) and re.fullmatch(r"[0-9a-f]{64}", model_fingerprint):
         result["model_sha256"] = model_fingerprint
     return result
