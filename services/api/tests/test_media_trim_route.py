@@ -127,6 +127,11 @@ def test_trim_route_creates_verified_private_clip_for_approved_owner(client, mon
     assert result["mime_type"] == "video/mp4"
     assert result["safety_status"] == "quarantined"
     assert result["filename"] == "source.trimmed.mp4"
+    # A derived file must remain quarantined and unavailable for download.
+    blocked_download = client.get(
+        f"/api/v1/media/{result['id']}/download", headers=headers
+    )
+    assert blocked_download.status_code == 423
     db = TestingSession()
     try:
         stored = db.get(MediaAsset, result["id"])
