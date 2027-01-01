@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from app.config import settings
 from app.models import MediaAsset
 from conftest import TestingSession
@@ -9,9 +7,9 @@ from test_health import register_and_login
 PNG = b"\x89PNG\r\n\x1a\n" + (b"path-test-data" * 4)
 
 
-def _uploaded_asset(client, tmp_path, email):
+def _uploaded_asset(client, monkeypatch, tmp_path, email):
     monkeypatch_path = tmp_path / "media"
-    settings.media_storage_path = str(monkeypatch_path)
+    monkeypatch.setattr(settings, "media_storage_path", str(monkeypatch_path))
     token = register_and_login(client, email)
     headers = {"Authorization": f"Bearer {token}"}
     response = client.post(
@@ -32,7 +30,7 @@ def _uploaded_asset(client, tmp_path, email):
 
 def test_download_rejects_database_path_traversal(client, monkeypatch, tmp_path):
     token, asset_id, media_dir = _uploaded_asset(
-        client, tmp_path, "media-path-traversal@example.com"
+        client, monkeypatch, tmp_path, "media-path-traversal@example.com"
     )
     outside = tmp_path / "outside.bin"
     outside.write_bytes(b"must-not-be-served")
