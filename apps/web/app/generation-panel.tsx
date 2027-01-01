@@ -23,7 +23,7 @@ type QueueSummary = { total: number; by_status: { queued: number; running: numbe
 const copy: Record<Locale, {
   title: string; intro: string; project: string; language: string; prompt: string;
   placeholder: string; submit: string; waiting: string; queued: string; running: string;
-  succeeded: string; failed: string; download: string; preview: string; previewLoading: string; previewError: string; noProjects: string;
+  succeeded: string; failed: string; download: string; preview: string; previewLoading: string; previewError: string; copyText: string; copied: string; copyError: string; downloadEdited: string; noProjects: string;
   chooseProject: string; connection: string; localNote: string; engineMissing: string;
   queueTitle: string; queueTotal: string; queueQueued: string; queueRunning: string; queueSucceeded: string; queueFailed: string;
   queueRetrying: string; failureTitle: string; failureUnavailable: string; failureRejected: string; failureLease: string; failureSafety: string; failureQuality: string; failureOther: string;
@@ -32,7 +32,7 @@ const copy: Record<Locale, {
     title: "تولید متن با موتور هوش مصنوعی", intro: "درخواست را ثبت کنید؛ موتور محلیِ فعال‌شده آن را پردازش می‌کند.",
     project: "پروژه", language: "زبان خروجی", prompt: "دستور تولید", placeholder: "مثلاً یک سناریوی ویدئویی کوتاه و دقیق به فارسی بنویس...",
     submit: "ثبت درخواست تولید", waiting: "در حال ارسال...", queued: "در صف انتظار", running: "در حال تولید",
-    succeeded: "تولید با موفقیت انجام شد", failed: "تولید ناموفق بود", download: "دریافت متن تولیدشده", preview: "نمایش متن", previewLoading: "در حال دریافت متن...", previewError: "نمایش متن ممکن نشد.",
+    succeeded: "تولید با موفقیت انجام شد", failed: "تولید ناموفق بود", download: "دریافت متن تولیدشده", preview: "نمایش متن", previewLoading: "در حال دریافت متن...", previewError: "نمایش متن ممکن نشد.", copyText: "کپی متن", copied: "متن کپی شد.", copyError: "کپی متن انجام نشد؛ متن را انتخاب و کپی کنید.", downloadEdited: "دریافت نسخه ویرایش‌شده",
     noProjects: "ابتدا یک پروژه بسازید.", chooseProject: "انتخاب پروژه",
     connection: "ارتباط با سرویس برقرار نشد.", engineMissing: "هیچ موتور متنی فعالی تنظیم نشده است؛ تا نصب و فعال‌سازی موتور محلی، امکان ثبت درخواست وجود ندارد.", localNote: "این بخش فقط متن تولید می‌کند. اگر موتور محلی نصب یا فعال نباشد، درخواست در صف می‌ماند.",
   },
@@ -40,7 +40,7 @@ const copy: Record<Locale, {
     title: "AI text generation", intro: "Submit a prompt for the enabled local engine.",
     project: "Project", language: "Output language", prompt: "Generation prompt", placeholder: "Write a concise video script about...",
     submit: "Submit generation", waiting: "Submitting...", queued: "Queued", running: "Generating",
-    succeeded: "Generation completed", failed: "Generation failed", download: "Download generated text", preview: "Preview text", previewLoading: "Loading text...", previewError: "Could not preview text.",
+    succeeded: "Generation completed", failed: "Generation failed", download: "Download generated text", preview: "Preview text", previewLoading: "Loading text...", previewError: "Could not preview text.", copyText: "Copy text", copied: "Text copied.", copyError: "Could not copy text; select and copy it manually.", downloadEdited: "Download edited version",
     noProjects: "Create a project first.", chooseProject: "Choose a project",
     connection: "Could not connect to the service.", engineMissing: "No text engine is enabled. Install and enable the local engine before submitting a job.", localNote: "Text only. Without an installed and enabled local engine, jobs remain queued.",
   },
@@ -48,7 +48,7 @@ const copy: Record<Locale, {
     title: "إنشاء النص بالذكاء الاصطناعي", intro: "أرسل الطلب إلى المحرك المحلي المفعّل.",
     project: "المشروع", language: "لغة الإخراج", prompt: "طلب الإنشاء", placeholder: "اكتب سيناريو فيديو قصيرًا...",
     submit: "إرسال الطلب", waiting: "جارٍ الإرسال...", queued: "في قائمة الانتظار", running: "جارٍ الإنشاء",
-    succeeded: "اكتمل الإنشاء", failed: "فشل الإنشاء", download: "تنزيل النص", preview: "معاينة النص", previewLoading: "جارٍ تحميل النص...", previewError: "تعذرت معاينة النص.",
+    succeeded: "اكتمل الإنشاء", failed: "فشل الإنشاء", download: "تنزيل النص", preview: "معاينة النص", previewLoading: "جارٍ تحميل النص...", previewError: "تعذرت معاينة النص.", copyText: "نسخ النص", copied: "تم نسخ النص.", copyError: "تعذر نسخ النص؛ حدده وانسخه يدويًا.", downloadEdited: "تنزيل النسخة المعدلة",
     noProjects: "أنشئ مشروعًا أولاً.", chooseProject: "اختر مشروعًا",
     connection: "تعذر الاتصال بالخدمة.", engineMissing: "لا يوجد محرك نصي مفعّل. ثبّت المحرك المحلي وفعّله أولاً.", localNote: "إنشاء النص فقط. إذا لم يكن المحرك المحلي مثبتًا ومفعّلًا فسيبقى الطلب في الانتظار.",
   },
@@ -56,7 +56,7 @@ const copy: Record<Locale, {
     title: "Yapay zekâ metin üretimi", intro: "Etkin yerel motora bir istem gönderin.",
     project: "Proje", language: "Çıktı dili", prompt: "Üretim istemi", placeholder: "Kısa bir video senaryosu yaz...",
     submit: "Üretimi gönder", waiting: "Gönderiliyor...", queued: "Kuyrukta", running: "Üretiliyor",
-    succeeded: "Üretim tamamlandı", failed: "Üretim başarısız", download: "Üretilen metni indir", preview: "Metni görüntüle", previewLoading: "Metin yükleniyor...", previewError: "Metin görüntülenemedi.",
+    succeeded: "Üretim tamamlandı", failed: "Üretim başarısız", download: "Üretilen metni indir", preview: "Metni görüntüle", previewLoading: "Metin yükleniyor...", previewError: "Metin görüntülenemedi.", copyText: "Metni kopyala", copied: "Metin kopyalandı.", copyError: "Metin kopyalanamadı; manuel olarak seçip kopyalayın.", downloadEdited: "Düzenlenmiş sürümü indir",
     noProjects: "Önce bir proje oluşturun.", chooseProject: "Proje seçin",
     connection: "Hizmete bağlanılamadı.", engineMissing: "Etkin bir metin motoru yok. Önce yerel motoru kurup etkinleştirin.", localNote: "Yalnızca metin. Yerel motor etkin değilse işler kuyrukta kalır.",
   },
@@ -64,7 +64,7 @@ const copy: Record<Locale, {
     title: "KI-Textgenerierung", intro: "Senden Sie einen Prompt an die aktivierte lokale Engine.",
     project: "Projekt", language: "Ausgabesprache", prompt: "Generierungs-Prompt", placeholder: "Schreibe ein kurzes Videoskript über...",
     submit: "Generierung starten", waiting: "Wird gesendet...", queued: "In Warteschlange", running: "Wird erstellt",
-    succeeded: "Generierung abgeschlossen", failed: "Generierung fehlgeschlagen", download: "Erzeugten Text herunterladen", preview: "Text anzeigen", previewLoading: "Text wird geladen...", previewError: "Text konnte nicht angezeigt werden.",
+    succeeded: "Generierung abgeschlossen", failed: "Generierung fehlgeschlagen", download: "Erzeugten Text herunterladen", preview: "Text anzeigen", previewLoading: "Text wird geladen...", previewError: "Text konnte nicht angezeigt werden.", copyText: "Text kopieren", copied: "Text kopiert.", copyError: "Text konnte nicht kopiert werden; bitte manuell markieren und kopieren.", downloadEdited: "Bearbeitete Version herunterladen",
     noProjects: "Erstellen Sie zuerst ein Projekt.", chooseProject: "Projekt auswählen",
     connection: "Verbindung zum Dienst fehlgeschlagen.", engineMissing: "Keine Text-Engine aktiviert. Installieren und aktivieren Sie zuerst die lokale Engine.", localNote: "Nur Text. Ohne aktivierte lokale Engine bleiben Aufträge in der Warteschlange.",
   },
@@ -72,7 +72,7 @@ const copy: Record<Locale, {
     title: "Génération de texte IA", intro: "Envoyez une consigne au moteur local activé.",
     project: "Projet", language: "Langue de sortie", prompt: "Consigne", placeholder: "Écrivez un court scénario vidéo sur...",
     submit: "Lancer la génération", waiting: "Envoi...", queued: "En attente", running: "Génération en cours",
-    succeeded: "Génération terminée", failed: "Échec de la génération", download: "Télécharger le texte généré", preview: "Afficher le texte", previewLoading: "Chargement du texte...", previewError: "Impossible d’afficher le texte.",
+    succeeded: "Génération terminée", failed: "Échec de la génération", download: "Télécharger le texte généré", preview: "Afficher le texte", previewLoading: "Chargement du texte...", previewError: "Impossible d’afficher le texte.", copyText: "Copier le texte", copied: "Texte copié.", copyError: "Copie impossible ; sélectionnez et copiez le texte manuellement.", downloadEdited: "Télécharger la version modifiée",
     noProjects: "Créez d’abord un projet.", chooseProject: "Choisir un projet",
     connection: "Connexion au service impossible.", engineMissing: "Aucun moteur de texte n’est activé. Installez et activez d’abord le moteur local.", localNote: "Texte uniquement. Sans moteur local activé, les tâches restent en attente.",
   },
@@ -216,7 +216,7 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
     }
   }
 
-  const statusLabel = job?.status === "queued" ? labels.queued
+  async function copyPreview() {\n    try {\n      await navigator.clipboard.writeText(previewText);\n      setMessage(labels.copied);\n    } catch {\n      setMessage(labels.copyError);\n    }\n  }\n\n  function downloadEditedPreview() {\n    const blob = new Blob([previewText], { type: "text/plain;charset=utf-8" });\n    const url = URL.createObjectURL(blob);\n    const anchor = document.createElement("a");\n    anchor.href = url;\n    anchor.download = "tibraai-edited-text.txt";\n    document.body.appendChild(anchor);\n    anchor.click();\n    anchor.remove();\n    URL.revokeObjectURL(url);\n  }\n\n  const statusLabel = job?.status === "queued" ? labels.queued
     : job?.status === "running" ? labels.running
     : job?.status === "succeeded" ? labels.succeeded
     : job?.status === "failed" ? labels.failed : "";
@@ -255,7 +255,7 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
       {job.provider_id && <span className="muted">Engine: {job.provider_id}</span>}
       {job.status === "failed" && job.last_error && <p className="notice">{job.last_error}</p>}
       {job.status === "succeeded" && job.output_asset_id && <div className="generation-output-actions"><button type="button" className="secondary-button" disabled={previewBusy} onClick={() => void previewOutput(job.output_asset_id!)}>{previewBusy ? labels.previewLoading : labels.preview}</button><a href={"/api/media/" + job.output_asset_id + "/download"}>{labels.download}</a></div>}
-      {previewText && <pre className="generation-output-preview" dir={language === "fa" || language === "ar" ? "rtl" : "auto"}>{previewText}</pre>}
+      {previewText && <div className="generation-output-editor"><div className="generation-output-toolbar"><strong>{labels.preview}</strong><div><button type="button" className="secondary-button" onClick={() => void copyPreview()}>{labels.copyText}</button><button type="button" className="secondary-button" onClick={downloadEditedPreview}>{labels.downloadEdited}</button></div></div><textarea className="generation-output-preview" aria-label={labels.preview} dir={language === "fa" || language === "ar" ? "rtl" : "auto"} value={previewText} onChange={(event) => setPreviewText(event.target.value)} rows={12} /></div>}
     </div>}
   </section>;
 }
