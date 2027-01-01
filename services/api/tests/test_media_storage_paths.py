@@ -100,3 +100,11 @@ def test_delete_does_not_follow_symlink_outside_media_directory(
     )
     assert response.status_code == 204
     assert outside.read_bytes() == b"keep-this-file"
+
+
+def test_stored_media_path_rejects_non_local_names(monkeypatch, tmp_path):
+    from app.routers.media import stored_media_path
+
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    for unsafe_name in ("../outside.bin", r"..\\outside.bin", "bad\x00name.bin", "", "."):
+        assert stored_media_path(unsafe_name) is None
