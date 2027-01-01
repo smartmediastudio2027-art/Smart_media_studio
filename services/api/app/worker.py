@@ -86,18 +86,35 @@ def _persist_provider_event(job_id: str, owner_id: str, event: dict) -> None:
         db.commit()
 
 
+def _worker_media_directory() -> Path:
+    """Create a private storage root without traversing symlinked components."""
+    configured = Path(settings.media_storage_path).expanduser()
+    root = Path(os.path.abspath(configured))
+    if any(component.is_symlink() for component in (root, *root.parents)):
+        raise ValueError("Media storage path must not traverse symlinks.")
+    root.mkdir(parents=True, exist_ok=True)
+    resolved = root.resolve(strict=True)
+    if not resolved.is_dir():
+        raise ValueError("Media storage path is not a directory.")
+    return resolved
+
+
 def _persist_text_output(db, owner_id: str, job_id: str, output_text: str) -> tuple[MediaAsset, Path]:
     encoded = output_text.encode("utf-8")
     if not encoded or len(encoded) > 2_000_000:
         raise ValueError("Generated text output is empty or exceeds the 2 MB limit.")
-    media_root = Path(settings.media_storage_path).resolve()
-    media_root.mkdir(parents=True, exist_ok=True)
+    media_root = _worker_media_directory()
     stored_name = f"{uuid4().hex}.txt"
     output_path = media_root / stored_name
     temporary_path = media_root / f".{stored_name}.part"
     enforce_storage_quota(db, owner_id, len(encoded))
     try:
-        temporary_path.write_bytes(encoded)
+        # Exclusive creation prevents following or overwriting a pre-existing link.
+        descriptor = os.open(temporary_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "wb") as destination:
+            destination.write(encoded)
+            destination.flush()
+            os.fsync(destination.fileno())
         temporary_path.replace(output_path)
     finally:
         temporary_path.unlink(missing_ok=True)
