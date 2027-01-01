@@ -90,7 +90,7 @@ def test_configured_model_rejects_symlinked_parent_directory(tmp_path):
     model.write_bytes(b"fixture")
     linked_dir = tmp_path / "linked"
     linked_dir.symlink_to(real_dir, target_is_directory=True)
-    with pytest.raises(ValueError, match="symlinked directories"):
+    with pytest.raises(ValueError, match="symlinks"):
         create_local_image_classifier(linked_dir / "model.onnx")
 
 
