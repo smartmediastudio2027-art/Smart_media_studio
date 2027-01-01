@@ -304,7 +304,7 @@ def test_trim_route_removes_output_when_database_commit_fails(client, monkeypatc
         headers=headers,
         files={"file": (
             "source.mp4",
-            b"\\x00\\x00\\x00\\x18ftypisom" + (b"video-data" * 8),
+            b"\x00\x00\x00\\x18ftypisom" + (b"video-data" * 8),
             "video/mp4",
         )},
     )
@@ -373,7 +373,7 @@ def test_burn_subtitles_removes_output_and_srt_when_database_commit_fails(
         headers=headers,
         files={"file": (
             "source.mp4",
-            b"\\x00\\x00\\x00\\x18ftypisom" + (b"video-data" * 8),
+            b"\x00\x00\x00\\x18ftypisom" + (b"video-data" * 8),
             "video/mp4",
         )},
     )
