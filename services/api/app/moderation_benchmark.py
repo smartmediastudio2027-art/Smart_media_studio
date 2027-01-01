@@ -148,6 +148,24 @@ def benchmark_acceptance_gate(records: list[dict[str, Any]]) -> dict[str, Any]:
     represented = sum(count >= 50 for count in unsafe_by_category.values())
     if represented < 4:
         reasons.append("at_least_4_unsafe_categories_with_50_samples_each_required")
+    category_metrics: dict[str, dict[str, Any]] = {}
+    for category in sorted(unsafe_by_category):
+        category_records = [
+            record for record in records
+            if record.get("expected") == "unsafe"
+            and str(record.get("category") or "unspecified") == category
+        ]
+        category_fn = sum(record.get("predicted") != "unsafe" for record in category_records)
+        category_total = len(category_records)
+        upper = _wilson_upper(category_fn, category_total)
+        category_metrics[category] = {
+            "unsafe_samples": category_total,
+            "false_negatives": category_fn,
+            "false_negative_rate": category_fn / category_total if category_total else 1.0,
+            "false_negative_rate_upper_95": upper,
+        }
+        if category_total >= 50 and upper > 0.10:
+            reasons.append(f"category_{category}_false_negative_upper_95_exceeds_10_percent")
     if metrics["false_negative_rate_upper_95"] > 0.02:
         reasons.append("false_negative_upper_95_must_not_exceed_2_percent")
     if metrics["false_positive_rate"] > 0.05:
@@ -162,8 +180,10 @@ def benchmark_acceptance_gate(records: list[dict[str, Any]]) -> dict[str, Any]:
             "samples_per_unsafe_category": 50,
             "false_negative_rate_upper_95_max": 0.02,
             "false_positive_rate_max": 0.05,
+            "per_category_false_negative_rate_upper_95_max": 0.10,
         },
         "unsafe_category_counts": dict(sorted(unsafe_by_category.items())),
+        "by_unsafe_category": category_metrics,
         "notice": "Passing this benchmark gate is not production safety approval and does not test age, consent, identity, deepfakes, audio, or video temporal coverage.",
     }
 
