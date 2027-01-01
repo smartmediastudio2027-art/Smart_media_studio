@@ -129,3 +129,10 @@ def test_classifier_rejects_unexpected_model_input_contract(tmp_path, monkeypatc
     ))
     with pytest.raises(ValueError, match="input"):
         OnnxImageClassifier(model)
+
+
+
+@pytest.mark.parametrize("values", [["0.1", 0.2, 0.7], [True, 0.0, 0.0]])
+def test_unsafe_probability_rejects_coercible_but_non_numeric_values(values):
+    with pytest.raises(ValueError, match="numeric"):
+        unsafe_probability(values)
