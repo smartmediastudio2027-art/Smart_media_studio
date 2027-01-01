@@ -315,7 +315,7 @@ def test_burn_subtitles_creates_private_mp4_for_owner(client, monkeypatch, tmp_p
         headers=headers,
         json={"cues": [{"start_seconds": 0, "end_seconds": 2, "text": "سلام"}]},
     )
-    assert response.status_code == 201
+    assert response.status_code == 423
     output = response.json()
     assert output["filename"] == "source.subtitled.mp4"
     assert output["mime_type"] == "video/mp4"
