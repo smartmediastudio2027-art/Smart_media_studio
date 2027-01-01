@@ -81,3 +81,14 @@ def test_configured_scan_uses_local_classifier_and_bounded_scanner(tmp_path, mon
     assert observed["scan"][0:2] == (media, "image")
     assert isinstance(observed["scan"][2], FakeClassifier)
     assert observed["scan"][3] == {"max_bytes": 1024, "timeout_seconds": 5}
+
+
+def test_configured_model_rejects_symlinked_parent_directory(tmp_path):
+    real_dir = tmp_path / "real"
+    real_dir.mkdir()
+    model = real_dir / "model.onnx"
+    model.write_bytes(b"fixture")
+    linked_dir = tmp_path / "linked"
+    linked_dir.symlink_to(real_dir, target_is_directory=True)
+    with pytest.raises(ValueError, match="symlinked directories"):
+        create_local_image_classifier(linked_dir / "model.onnx")
