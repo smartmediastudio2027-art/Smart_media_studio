@@ -14,6 +14,7 @@ import os
 import statistics
 import time
 from collections import defaultdict
+from numbers import Real
 from pathlib import Path
 from typing import Any
 
@@ -97,6 +98,8 @@ def classify_probabilities(values: Any) -> tuple[str, dict[str, float]]:
         values = values[0]
     if not isinstance(values, (list, tuple)) or len(values) != 3:
         raise ValueError("Model must return exactly three class scores.")
+    if any(isinstance(value, bool) or not isinstance(value, Real) for value in values):
+        raise ValueError("Model scores must be numeric values.")
     array = [float(value) for value in values]
     if not all(math.isfinite(value) for value in array):
         raise ValueError("Model scores must be finite.")
