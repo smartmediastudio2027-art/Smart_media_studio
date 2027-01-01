@@ -17,7 +17,7 @@ from app.malware_scan import MalwareScanError, scan_file
 from app.quality_control import probe_media, verify_media_integrity
 from app.rate_limit import enforce_rate_limit
 from app.storage_quota import enforce_storage_quota
-from app.subtitle_render import build_srt, render_subtitles
+from app.subtitle_render import build_srt, render_subtitles, render_trimmed_video
 
 router = APIRouter(prefix="/media", tags=["media"])
 
@@ -37,6 +37,11 @@ class SubtitleCueInput(BaseModel):
 
 class BurnSubtitlesInput(BaseModel):
     cues: list[SubtitleCueInput] = Field(min_length=1, max_length=1000)
+
+class TrimVideoInput(BaseModel):
+    start_seconds: float = Field(ge=0, le=36000)
+    end_seconds: float = Field(gt=0, le=36000)
+
 
 
 
@@ -218,6 +223,89 @@ def preview_media(
         content_disposition_type="inline",
         headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
     )
+
+
+@router.post("/{asset_id}/trim", status_code=status.HTTP_201_CREATED)
+async def trim_video(
+    asset_id: str,
+    payload: TrimVideoInput,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Create a private, bounded MP4 clip from an approved owner-scoped video."""
+    enforce_rate_limit(request, "video-trim", user.id, 3, 600)
+    if not content_safety.NON_TEXT_MODERATION_READY:
+        raise HTTPException(
+            status_code=503,
+            detail="پردازش و خروجی ویدئویی تا آماده‌شدن کنترل ایمنی رسانه غیرفعال است.",
+        )
+    if payload.end_seconds <= payload.start_seconds or payload.end_seconds - payload.start_seconds > 600:
+        raise HTTPException(status_code=422, detail="بازه برش باید مثبت و حداکثر ۱۰ دقیقه باشد.")
+    asset = db.scalar(select(MediaAsset).where(
+        MediaAsset.id == asset_id, MediaAsset.owner_id == user.id
+    ))
+    if asset is None:
+        raise HTTPException(status_code=404, detail="فایل ویدئویی پیدا نشد.")
+    if asset.safety_status != "approved":
+        raise HTTPException(status_code=423, detail="فایل ورودی هنوز تأیید ایمنی نشده است.")
+    if not asset.mime_type.startswith("video/"):
+        raise HTTPException(status_code=415, detail="فقط فایل ویدئویی قابل برش است.")
+
+    root = media_directory().resolve()
+    source = (root / asset.stored_filename).resolve()
+    if source.parent != root or not source.is_file():
+        raise HTTPException(status_code=404, detail="محتوای فایل در دسترس نیست.")
+
+    output_name = f"{uuid4().hex}.mp4"
+    output_path = root / output_name
+    try:
+        measured = await asyncio.to_thread(probe_media, source, "video")
+        duration = measured.duration_seconds or 0
+        if duration <= 0 or duration > 36000 or payload.end_seconds > duration + 0.05:
+            raise HTTPException(status_code=422, detail="زمان برش باید داخل مدت ویدئوی اصلی باشد.")
+        await asyncio.to_thread(
+            render_trimmed_video, source, output_path,
+            payload.start_seconds, payload.end_seconds, 600, settings.media_max_bytes,
+        )
+        output_size = output_path.stat().st_size
+        rendered = await asyncio.to_thread(probe_media, output_path, "video")
+        rendered_duration = rendered.duration_seconds or 0
+        expected_duration = payload.end_seconds - payload.start_seconds
+        if rendered_duration <= 0 or abs(rendered_duration - expected_duration) > max(1.0, expected_duration * 0.03):
+            raise RuntimeError("Trimmed video duration does not match the requested range.")
+        if measured.width and measured.height and rendered.width and rendered.height:
+            if (rendered.width, rendered.height) != (measured.width, measured.height):
+                raise RuntimeError("Trimmed video dimensions do not match the source.")
+        await asyncio.to_thread(verify_media_integrity, output_path, "video", rendered_duration)
+        enforce_storage_quota(db, user.id, output_size)
+        result = MediaAsset(
+            owner_id=user.id,
+            original_filename=f"{Path(asset.original_filename).stem[:220]}.trimmed.mp4",
+            stored_filename=output_name,
+            mime_type="video/mp4",
+            size_bytes=output_size,
+        )
+        db.add(result)
+        db.commit()
+        db.refresh(result)
+        return public_asset(result)
+    except HTTPException:
+        db.rollback()
+        output_path.unlink(missing_ok=True)
+        raise
+    except TimeoutError as exc:
+        db.rollback()
+        output_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=504, detail="برش ویدئو بیش از زمان مجاز طول کشید.") from exc
+    except (ValueError, RuntimeError, OSError) as exc:
+        db.rollback()
+        output_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=422, detail="ساخت کلیپ ناموفق بود؛ فایل ورودی را بررسی کنید.") from exc
+    except BaseException:
+        db.rollback()
+        output_path.unlink(missing_ok=True)
+        raise
 
 
 @router.post("/{asset_id}/burn-subtitles", status_code=status.HTTP_201_CREATED)
