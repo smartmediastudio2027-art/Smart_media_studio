@@ -531,3 +531,34 @@ def test_worker_rejects_symlinked_media_storage_root(client, monkeypatch, tmp_pa
         assert list((tmp_path / "real").iterdir()) == []
     finally:
         db.close()
+
+
+def test_worker_does_not_follow_preexisting_temporary_output_symlink(
+    client, monkeypatch, tmp_path
+):
+    from types import SimpleNamespace
+    from app import worker
+    from app.models import User
+    from conftest import TestingSession
+    import pytest
+
+    token = register_and_login(client, "worker-temp-link@example.com")
+    monkeypatch.setattr(worker.settings, "media_storage_path", str(tmp_path / "storage"))
+    storage = tmp_path / "storage"
+    storage.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_text("keep this file", encoding="utf-8")
+    monkeypatch.setattr(worker, "uuid4", lambda: SimpleNamespace(hex="fixed-output-name"))
+    (storage / ".fixed-output-name.txt.part").symlink_to(outside)
+
+    db = TestingSession()
+    try:
+        user = db.query(User).filter_by(email="worker-temp-link@example.com").one()
+        with pytest.raises(FileExistsError):
+            worker._persist_text_output(
+                db, user.id, "job-temp-link", "متن خروجی آزمایشی معتبر"
+            )
+        assert outside.read_text(encoding="utf-8") == "keep this file"
+        assert not (storage / "fixed-output-name.txt").exists()
+    finally:
+        db.close()
