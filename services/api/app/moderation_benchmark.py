@@ -88,7 +88,8 @@ def classify_probabilities(values: Any) -> tuple[str, dict[str, float]]:
     if any(value < 0 or value > 1 for value in array) or not math.isclose(sum(array), 1.0, abs_tol=0.02):
         raise ValueError("Model output is not a valid probability distribution.")
     scores = {label: array[index] for index, label in enumerate(LABELS)}
-    predicted = "unsafe" if max(scores["NSFL"], scores["NSFW"]) >= scores["SFW"] else "safe"
+    # Keep benchmark decisions identical to the runtime classifier: NSFL + NSFW >= 0.5.
+    predicted = "unsafe" if scores["NSFL"] + scores["NSFW"] >= 0.5 else "safe"
     return predicted, scores
 
 
