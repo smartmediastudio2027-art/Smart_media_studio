@@ -47,6 +47,8 @@ class MediaAsset(Base):
     stored_filename: Mapped[str] = mapped_column(String(80), unique=True, nullable=False)
     mime_type: Mapped[str] = mapped_column(String(100), nullable=False)
     size_bytes: Mapped[int] = mapped_column(nullable=False)
+    safety_status: Mapped[str] = mapped_column(String(20), default="quarantined", nullable=False, index=True)
+    safety_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     owner: Mapped[User] = relationship()
 
