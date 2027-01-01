@@ -1,3 +1,5 @@
+import pytest
+
 from app.config import settings
 from app.models import MediaAsset
 from conftest import TestingSession
@@ -114,6 +116,34 @@ def test_upload_size_limit_removes_partial_file_and_creates_no_asset(client, mon
     )
 
     assert response.status_code == 413
+    assert list(tmp_path.iterdir()) == []
+    db = TestingSession()
+    try:
+        assert db.query(MediaAsset).count() == 0
+    finally:
+        db.close()
+
+
+def test_unexpected_malware_scanner_failure_removes_upload_and_creates_no_asset(
+    client, monkeypatch, tmp_path
+):
+    from app.routers import media as media_routes
+
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+
+    def broken_scanner(*args, **kwargs):
+        raise RuntimeError("unexpected scanner failure")
+
+    monkeypatch.setattr(media_routes, "scan_file", broken_scanner)
+    token = register_and_login(client, "upload-scanner-crash@example.com")
+
+    with pytest.raises(RuntimeError, match="unexpected scanner failure"):
+        client.post(
+            "/api/v1/media",
+            headers={"Authorization": f"Bearer {token}"},
+            files={"file": ("picture.png", PNG, "image/png")},
+        )
+
     assert list(tmp_path.iterdir()) == []
     db = TestingSession()
     try:
