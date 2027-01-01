@@ -171,6 +171,7 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
     setBusy(true);
     setMessage("");
     setJob(null);
+    setPreviewText("");
     try {
       const response = await fetch("/api/generation-jobs", {
         method: "POST",
