@@ -81,3 +81,23 @@ def test_upload_rejects_mime_signature_mismatch_and_removes_partial_file(client,
         assert db.query(MediaAsset).count() == 0
     finally:
         db.close()
+
+
+def test_infected_malware_result_is_recorded_but_never_approves_media(client, monkeypatch, tmp_path):
+    from app.routers import media as media_routes
+
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    monkeypatch.setattr(
+        media_routes, "scan_file",
+        lambda path, **kwargs: {"status": "infected", "scanner": "clamav", "infected": True},
+    )
+    token = register_and_login(client, "upload-infected-quarantine@example.com")
+    response = client.post(
+        "/api/v1/media",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("picture.png", PNG, "image/png")},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["malware_scan_status"] == "infected"
+    assert response.json()["safety_status"] == "quarantined"
