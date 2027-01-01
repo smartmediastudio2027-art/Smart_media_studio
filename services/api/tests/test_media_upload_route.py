@@ -222,3 +222,28 @@ def test_upload_quota_rejection_removes_stored_file_and_creates_no_asset(
         assert db.query(MediaAsset).count() == 0
     finally:
         db.close()
+
+
+def test_upload_removes_file_when_database_commit_fails(client, monkeypatch, tmp_path):
+    from sqlalchemy.orm import Session
+
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    token = register_and_login(client, "upload-commit-cleanup@example.com")
+
+    def fail_commit(self):
+        raise RuntimeError("simulated database commit failure")
+
+    monkeypatch.setattr(Session, "commit", fail_commit)
+    with pytest.raises(RuntimeError, match="simulated database commit failure"):
+        client.post(
+            "/api/v1/media",
+            headers={"Authorization": f"Bearer {token}"},
+            files={"file": ("picture.png", PNG, "image/png")},
+        )
+
+    assert list(tmp_path.iterdir()) == []
+    db = TestingSession()
+    try:
+        assert db.query(MediaAsset).count() == 0
+    finally:
+        db.close()
