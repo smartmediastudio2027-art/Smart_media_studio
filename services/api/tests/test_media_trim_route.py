@@ -27,6 +27,7 @@ def test_trim_route_fails_closed_even_for_approved_video(client, monkeypatch, tm
         asset = db.get(MediaAsset, asset_id)
         assert asset is not None
         asset.safety_status = "approved"
+        owner_id = asset.owner_id
         db.commit()
     finally:
         db.close()
@@ -42,7 +43,7 @@ def test_trim_route_fails_closed_even_for_approved_video(client, monkeypatch, tm
     db = TestingSession()
     try:
         # No derived clip may be created while non-text moderation is unavailable.
-        assets = db.query(MediaAsset).filter(MediaAsset.owner_id == asset.owner_id).all()
+        assets = db.query(MediaAsset).filter(MediaAsset.owner_id == owner_id).all()
         assert len(assets) == 1
     finally:
         db.close()
@@ -63,3 +64,106 @@ def test_trim_route_rejects_non_positive_or_overlong_ranges(client):
             json=payload,
         )
         assert response.status_code == 422
+
+
+
+def test_trim_route_creates_verified_private_clip_for_approved_owner(client, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from app import content_safety
+    from app.routers import media as media_routes
+
+    monkeypatch.setattr(content_safety, "NON_TEXT_MODERATION_READY", True)
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    monkeypatch.setattr(
+        media_routes,
+        "probe_media",
+        lambda path, modality: SimpleNamespace(
+            duration_seconds=12.0, width=1080, height=1920
+        ),
+    )
+    monkeypatch.setattr(
+        media_routes,
+        "verify_media_integrity",
+        lambda path, modality, duration=None: {"passed": True},
+    )
+
+    def fake_render(source, output, start, end, timeout, max_output_bytes):
+        assert start == 2
+        assert end == 7
+        output.write_bytes(b"verified-trimmed-mp4")
+
+    monkeypatch.setattr(media_routes, "render_trimmed_video", fake_render)
+
+    token = register_and_login(client, "trim-success@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    uploaded = client.post(
+        "/api/v1/media",
+        headers=headers,
+        files={"file": (
+            "source.mp4",
+            b"\\x00\\x00\\x00\\x18ftypisom" + (b"video-data" * 8),
+            "video/mp4",
+        )},
+    )
+    assert uploaded.status_code == 201
+    asset_id = uploaded.json()["id"]
+
+    db = TestingSession()
+    try:
+        source = db.get(MediaAsset, asset_id)
+        source.safety_status = "approved"
+        db.commit()
+    finally:
+        db.close()
+
+    response = client.post(
+        f"/api/v1/media/{asset_id}/trim",
+        headers=headers,
+        json={"start_seconds": 2, "end_seconds": 7},
+    )
+    assert response.status_code == 201
+    result = response.json()
+    assert result["mime_type"] == "video/mp4"
+    assert result["safety_status"] == "quarantined"
+    assert result["filename"] == "source.trimmed.mp4"
+    assert (tmp_path / next(
+        item.stored_filename for item in TestingSession().query(MediaAsset).filter(
+            MediaAsset.id == result["id"]
+        )
+    )).read_bytes() == b"verified-trimmed-mp4"
+
+
+def test_trim_route_is_owner_scoped_and_rejects_quarantined_source(client, monkeypatch, tmp_path):
+    from app import content_safety
+
+    monkeypatch.setattr(content_safety, "NON_TEXT_MODERATION_READY", True)
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    owner_token = register_and_login(client, "trim-owner-scope@example.com")
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+    uploaded = client.post(
+        "/api/v1/media",
+        headers=owner_headers,
+        files={"file": (
+            "source.mp4",
+            b"\\x00\\x00\\x00\\x18ftypisom" + (b"video-data" * 8),
+            "video/mp4",
+        )},
+    )
+    assert uploaded.status_code == 201
+    asset_id = uploaded.json()["id"]
+
+    other_token = register_and_login(client, "trim-other-owner@example.com")
+    other_response = client.post(
+        f"/api/v1/media/{asset_id}/trim",
+        headers={"Authorization": f"Bearer {other_token}"},
+        json={"start_seconds": 0, "end_seconds": 2},
+    )
+    assert other_response.status_code == 404
+
+    quarantined_response = client.post(
+        f"/api/v1/media/{asset_id}/trim",
+        headers=owner_headers,
+        json={"start_seconds": 0, "end_seconds": 2},
+    )
+    assert quarantined_response.status_code == 423
+    assert len(list(tmp_path.iterdir())) == 1
