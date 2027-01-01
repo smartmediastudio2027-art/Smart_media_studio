@@ -171,3 +171,55 @@ def test_trim_route_is_owner_scoped_and_rejects_quarantined_source(client, monke
     )
     assert quarantined_response.status_code == 423
     assert len(list(tmp_path.iterdir())) == 1
+
+
+
+def test_trim_route_removes_partial_output_when_ffmpeg_fails(client, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from app import content_safety
+    from app.routers import media as media_routes
+
+    monkeypatch.setattr(content_safety, "NON_TEXT_MODERATION_READY", True)
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    monkeypatch.setattr(
+        media_routes,
+        "probe_media",
+        lambda path, modality: SimpleNamespace(
+            duration_seconds=12.0, width=1080, height=1920
+        ),
+    )
+
+    def failed_render(source, output, start, end, timeout, max_output_bytes):
+        output.write_bytes(b"partial-output")
+        raise RuntimeError("simulated ffmpeg failure")
+
+    monkeypatch.setattr(media_routes, "render_trimmed_video", failed_render)
+    token = register_and_login(client, "trim-cleanup@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    uploaded = client.post(
+        "/api/v1/media",
+        headers=headers,
+        files={"file": (
+            "source.mp4",
+            b"\\x00\\x00\\x00\\x18ftypisom" + (b"video-data" * 8),
+            "video/mp4",
+        )},
+    )
+    assert uploaded.status_code == 201
+    asset_id = uploaded.json()["id"]
+
+    db = TestingSession()
+    try:
+        source = db.get(MediaAsset, asset_id)
+        source.safety_status = "approved"
+        db.commit()
+    finally:
+        db.close()
+
+    response = client.post(
+        f"/api/v1/media/{asset_id}/trim",
+        headers=headers,
+        json={"start_seconds": 1, "end_seconds": 4},
+    )
+    assert response.status_code == 422
+    assert len(list(tmp_path.iterdir())) == 1
