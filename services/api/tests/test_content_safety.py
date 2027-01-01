@@ -16,6 +16,8 @@ def test_blocks_explicit_sexual_content_in_english_and_persian():
     "فیلم\u200cسکسی",
     "فِیلم سِکسی",
     "پــــورن",
+    "p o r n",
+    "پ و ر ن",
 ])
 def test_blocks_common_unicode_obfuscation(obfuscated):
     assert not inspect_text(obfuscated).allowed
