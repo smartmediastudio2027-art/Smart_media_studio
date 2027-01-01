@@ -1,4 +1,4 @@
-"""Conservative server-side content safety gates.
+""""Conservative server-side content safety gates.
 
 Text inspection is a limited lexical first pass, not a semantic classifier.
 Non-text generation stays disabled until a validated local media moderator is
@@ -61,14 +61,30 @@ def _normalize(value: str) -> str:
     return re.sub(r"\s+", " ", "".join(normalized)).strip()
 
 
+def _safety_variants(normalized: str) -> tuple[str, ...]:
+    """Add a narrow variant for letter-by-letter spacing obfuscation.
+
+    Only runs of at least four single Latin/Persian letters separated by
+    whitespace are compacted. Ordinary word boundaries remain intact.
+    """
+    spaced_letters = re.compile(
+        r"(?<!\w)(?:[A-Za-z\u0600-\u06ff]\s+){3,}[A-Za-z\u0600-\u06ff](?!\w)"
+    )
+    compacted = spaced_letters.sub(
+        lambda match: re.sub(r"\s+", "", match.group(0)), normalized
+    )
+    return (normalized,) if compacted == normalized else (normalized, compacted)
+
+
 def inspect_text(value: str) -> SafetyDecision:
     if not isinstance(value, str):
         return SafetyDecision(False, "invalid_input", "متن درخواست معتبر نیست.")
     normalized = _normalize(value)
     if not normalized:
         return SafetyDecision(False, "invalid_input", "متن درخواست خالی است.")
+    variants = _safety_variants(normalized)
     for category in ("minor_sexual_content", "sexual_deepfake", "explicit_sexual_content"):
-        if any(pattern.search(normalized) for pattern in _COMPILED[category]):
+        if any(pattern.search(variant) for variant in variants for pattern in _COMPILED[category]):
             return SafetyDecision(False, category, "درخواست با سیاست ایمنی محتوای استودیو سازگار نیست.")
     return SafetyDecision(True)
 
@@ -85,3 +101,4 @@ def inspect_generation_request(modality: Modality, prompt: str) -> SafetyDecisio
             "تولید رسانه‌ای تا زمان آماده‌شدن و آزمون کنترل ایمنی تصویر، ویدئو و صدا موقتاً غیرفعال است.",
         )
     return SafetyDecision(True)
+"
