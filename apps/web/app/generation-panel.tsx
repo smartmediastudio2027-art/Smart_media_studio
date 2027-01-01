@@ -159,6 +159,7 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
   };
 
   useEffect(() => { void refreshHistory(); }, []);
+  useEffect(() => { if (job?.status) void refreshHistory(); }, [job?.status]);
 
   const activeJobId = job?.id;
   const activeJobStatus = job?.status;
