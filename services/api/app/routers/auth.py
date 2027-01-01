@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -5,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import User
+from app.account_lifecycle import cancel_active_generation_jobs
 from app.schemas import TokenResponse, UserCreate, UserLogin, UserPublic
 from app.security import create_access_token, hash_password, verify_password
 from app.rate_limit import enforce_rate_limit
@@ -40,3 +43,26 @@ def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)) -
 @router.get("/me", response_model=UserPublic)
 def me(user: User = Depends(get_current_user)) -> User:
     return user
+
+
+@router.delete("/account", status_code=status.HTTP_202_ACCEPTED)
+def request_account_deletion(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    """Disable the account and fence active generation jobs pending data cleanup."""
+    account = db.scalar(select(User).where(User.id == user.id).with_for_update())
+    if account is None or not account.is_active:
+        raise HTTPException(status_code=404, detail="حساب کاربری پیدا نشد.")
+
+    requested_at = datetime.now(timezone.utc)
+    cancel_active_generation_jobs(
+        db,
+        account.id,
+        reason="Account deletion requested; generation cancelled.",
+        now=requested_at,
+    )
+    account.is_active = False
+    account.deletion_requested_at = requested_at
+    db.commit()
+    return {"status": "deletion_pending", "message": "درخواست حذف ثبت شد؛ دسترسی حساب غیرفعال شد و پاک‌سازی داده‌ها در انتظار تکمیل است."}
