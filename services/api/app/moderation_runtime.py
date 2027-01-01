@@ -15,16 +15,15 @@ def create_local_image_classifier(model_path: str | Path | None) -> OnnxImageCla
     """Load only an already-present local ONNX file explicitly selected by config."""
     if model_path is None or not str(model_path).strip():
         return None
-    path = Path(model_path).expanduser()
-    if path.is_symlink():
-        raise ValueError("Moderation model path must not be a symlink.")
+    path = Path(model_path).expanduser().absolute()
+    # Inspect every existing path component so a symlinked parent cannot hide
+    # behind an otherwise regular model filename.
+    if any(component.is_symlink() for component in (path, *path.parents)):
+        raise ValueError("Moderation model path must not traverse symlinks.")
     try:
         resolved = path.resolve(strict=True)
     except OSError as exc:
         raise ValueError("Configured moderation model file does not exist.") from exc
-    # Reject symlinked parent directories too, not only a symlink at the leaf.
-    if path.absolute() != resolved:
-        raise ValueError("Moderation model path must not traverse symlinked directories.")
     if not resolved.is_file():
         raise ValueError("Configured moderation model file does not exist.")
     return OnnxImageClassifier(resolved)
