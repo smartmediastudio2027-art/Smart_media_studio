@@ -53,7 +53,7 @@ def test_download_rejects_database_path_traversal(client, monkeypatch, tmp_path)
 
 def test_download_rejects_symlinked_stored_media(client, monkeypatch, tmp_path):
     token, asset_id, media_dir = _uploaded_asset(
-        client, tmp_path, "media-symlink-download@example.com"
+        client, monkeypatch, tmp_path, "media-symlink-download@example.com"
     )
     outside = tmp_path / "outside-secret.bin"
     outside.write_bytes(b"private-outside-data")
