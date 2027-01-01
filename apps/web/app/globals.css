@@ -604,3 +604,6 @@ footer{margin-top:38px;padding-top:20px}
 .generation-job-history li strong{font-size:12px}
 .generation-job-history li span{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:520px}
 @media(max-width:520px){.generation-job-history li{align-items:flex-start}.generation-job-history li span{max-width:210px}.generation-job-history li button{flex-shrink:0}}
+
+.generation-history-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:520px){.generation-history-actions{display:grid;min-width:112px}.generation-history-actions button{width:100%;font-size:11px;padding-inline:8px}}
