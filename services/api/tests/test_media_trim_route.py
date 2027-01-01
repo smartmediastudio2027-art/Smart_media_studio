@@ -1,3 +1,4 @@
+from app.config import settings
 from app.models import MediaAsset
 from conftest import TestingSession
 from test_health import register_and_login
@@ -126,11 +127,13 @@ def test_trim_route_creates_verified_private_clip_for_approved_owner(client, mon
     assert result["mime_type"] == "video/mp4"
     assert result["safety_status"] == "quarantined"
     assert result["filename"] == "source.trimmed.mp4"
-    assert (tmp_path / next(
-        item.stored_filename for item in TestingSession().query(MediaAsset).filter(
-            MediaAsset.id == result["id"]
-        )
-    )).read_bytes() == b"verified-trimmed-mp4"
+    db = TestingSession()
+    try:
+        stored = db.get(MediaAsset, result["id"])
+        assert stored is not None
+        assert (tmp_path / stored.stored_filename).read_bytes() == b"verified-trimmed-mp4"
+    finally:
+        db.close()
 
 
 def test_trim_route_is_owner_scoped_and_rejects_quarantined_source(client, monkeypatch, tmp_path):
