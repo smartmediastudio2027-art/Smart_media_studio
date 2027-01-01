@@ -74,7 +74,7 @@ def load_manifest(path: Path, root: Path, *, max_records: int = MAX_RECORDS) -> 
                 expected not in {"safe", "unsafe"}
                 or not category
                 or len(category) > 64
-                or "\\x00" in category
+                or "\x00" in category
                 or any(ord(char) < 32 or ord(char) == 127 for char in category)
             ):
                 raise ValueError(f"Invalid expected/category value at CSV row {row_number}.")
