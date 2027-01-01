@@ -150,3 +150,31 @@ def test_unexpected_malware_scanner_failure_removes_upload_and_creates_no_asset(
         assert db.query(MediaAsset).count() == 0
     finally:
         db.close()
+
+
+@pytest.mark.parametrize(
+    "scanner_result",
+    [
+        {"status": "unknown", "scanner": "clamav", "infected": False},
+        {"status": "clean", "scanner": "other", "infected": False},
+        {"status": "clean", "scanner": "clamav", "infected": True},
+        {"status": "infected", "scanner": "clamav", "infected": False},
+    ],
+)
+def test_malformed_malware_scanner_result_is_recorded_as_error_and_stays_quarantined(
+    client, monkeypatch, tmp_path, scanner_result
+):
+    from app.routers import media as media_routes
+
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    monkeypatch.setattr(media_routes, "scan_file", lambda *args, **kwargs: scanner_result)
+    token = register_and_login(client, "upload-malformed-scanner@example.com")
+    response = client.post(
+        "/api/v1/media",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("picture.png", PNG, "image/png")},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["malware_scan_status"] == "error"
+    assert response.json()["safety_status"] == "quarantined"
