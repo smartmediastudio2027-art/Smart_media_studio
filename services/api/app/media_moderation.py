@@ -9,6 +9,7 @@ import math
 import re
 import subprocess
 import tempfile
+from numbers import Real
 from pathlib import Path
 from typing import Protocol
 
@@ -106,9 +107,14 @@ def scan_media(
             if frame_size > max_frame_bytes or total_frame_bytes > max_total_frame_bytes:
                 raise MediaModerationError("Extracted frames exceeded the moderation memory budget.")
             try:
-                score = float(classifier.predict_unsafe_score(frame))
+                raw_score = classifier.predict_unsafe_score(frame)
             except Exception as exc:
                 raise MediaModerationError("Media safety model did not return a valid result.") from exc
+            # Do not coerce strings or booleans into moderation probabilities.
+            # A malformed adapter response must never become an allow decision.
+            if isinstance(raw_score, bool) or not isinstance(raw_score, Real):
+                raise MediaModerationError("Media safety score is not a numeric probability.")
+            score = float(raw_score)
             if not math.isfinite(score) or not 0.0 <= score <= 1.0:
                 raise MediaModerationError("Media safety score is outside the valid range.")
             scores.append(score)
