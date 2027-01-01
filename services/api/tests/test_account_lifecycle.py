@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 
+from sqlalchemy import select
+
 from app.job_queue import claim_next_job, finish_job
 from app.account_lifecycle import cancel_active_generation_jobs
 from app.models import GenerationJob, User
@@ -92,7 +94,7 @@ def test_account_deletion_request_disables_account_and_cancels_jobs(client):
     db = TestingSession()
     try:
         account = db.scalar(
-            __import__("sqlalchemy").select(User).where(
+            select(User).where(
                 User.email == "account-delete-request@example.com"
             )
         )
