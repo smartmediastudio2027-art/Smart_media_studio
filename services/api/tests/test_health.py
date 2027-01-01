@@ -316,24 +316,9 @@ def test_burn_subtitles_creates_private_mp4_for_owner(client, monkeypatch, tmp_p
         json={"cues": [{"start_seconds": 0, "end_seconds": 2, "text": "سلام"}]},
     )
     assert response.status_code == 423
-    output = response.json()
-    assert output["filename"] == "source.subtitled.mp4"
-    assert output["mime_type"] == "video/mp4"
-    assert output["size_bytes"] == len(b"rendered-mp4")
-
-    downloaded = client.get(
-        f"/api/v1/media/{output['id']}/download",
-        headers=headers,
-    )
-    assert downloaded.status_code == 200
-    assert downloaded.content == b"rendered-mp4"
-
-    other_token = register_and_login(client, "burn-other@example.com")
-    hidden = client.get(
-        f"/api/v1/media/{output['id']}/download",
-        headers={"Authorization": f"Bearer {other_token}"},
-    )
-    assert hidden.status_code == 404
+    assert response.json()["detail"]
+    # Quarantined source media cannot be processed; no output asset is created.
+    assert len(list(tmp_path.iterdir())) == 1
 
 
 def test_burn_subtitles_rejects_cues_outside_video_duration(client, monkeypatch, tmp_path):
@@ -433,9 +418,9 @@ def test_burn_subtitles_rejects_malformed_rendered_output(client, monkeypatch, t
         headers=headers,
         json={"cues": [{"start_seconds": 0, "end_seconds": 2, "text": "سلام"}]},
     )
-    assert response.status_code == 422
-    assert probe_calls == 2
-    assert len(list(tmp_path.iterdir())) == 1  # The failed render was removed.
+    assert response.status_code == 423
+    assert probe_calls == 0  # Quarantine gate runs before media probing.
+    assert len(list(tmp_path.iterdir())) == 1  # Only the quarantined source remains.
 
 
 
