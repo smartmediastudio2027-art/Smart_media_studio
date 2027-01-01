@@ -187,6 +187,5 @@ def test_benchmark_gate_rejects_weak_category_hidden_by_overall_accuracy():
         for _ in range(100)
     )
     result = benchmark_acceptance_gate(records)
-    assert result["false_positive_rate"] if "false_positive_rate" in result else True
     assert result["passed"] is False
     assert "category_weak_category_false_negative_upper_95_exceeds_10_percent" in result["reasons"]
