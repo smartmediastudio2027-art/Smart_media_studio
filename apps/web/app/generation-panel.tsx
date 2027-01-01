@@ -17,7 +17,7 @@ type GenerationJob = {
 };
 
 type ApiError = { detail?: string };
-type EngineSnapshot = { providers: { enabled: boolean; modalities: string[] }[] };
+type EngineSnapshot = { providers: { enabled: boolean; modalities: string[]; runtime_health?: "healthy" | "degraded" | "unavailable" | "not_supported" | "not_probed"; health_model_available?: boolean }[] };
 type QueueSummary = { total: number; by_status: { queued: number; running: number; succeeded: number; failed: number }; retrying: number; failure_categories: { provider_unavailable: number; provider_rejected: number; lease_expired: number; safety_blocked: number; quality_check: number; other: number } };
 
 const copy: Record<Locale, {
@@ -98,7 +98,7 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
         return await response.json() as EngineSnapshot;
       })
       .then((snapshot) => {
-        if (active) setEngineReady(snapshot.providers.some((provider) => provider.enabled && provider.modalities.includes("text")));
+        if (active) setEngineReady(snapshot.providers.some((provider) => provider.enabled && provider.modalities.includes("text") && provider.runtime_health === "healthy" && provider.health_model_available === true));
       })
       .catch(() => {
         if (active) setEngineReady(false);
