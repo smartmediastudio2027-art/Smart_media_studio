@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+from numbers import Real
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,8 @@ def unsafe_probability(values: Any) -> float:
         values = values[0]
     if not isinstance(values, (list, tuple)) or len(values) != 3:
         raise ValueError("Expected exactly three class probabilities.")
+    if any(isinstance(value, bool) or not isinstance(value, Real) for value in values):
+        raise ValueError("Class probabilities must be numeric values.")
     scores = [float(value) for value in values]
     if not all(math.isfinite(value) and 0.0 <= value <= 1.0 for value in scores):
         raise ValueError("Class probabilities must be finite values in [0, 1].")
