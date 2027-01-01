@@ -37,6 +37,8 @@ def scan_media(
     max_frames: int = 120,
     max_duration_seconds: int = 600,
     timeout_seconds: int = 90,
+    max_frame_bytes: int = 8 * 1024 * 1024,
+    max_total_frame_bytes: int = 64 * 1024 * 1024,
 ) -> dict:
     """Scan an image or bounded video sample; fail closed without a classifier."""
     if modality not in {"image", "video"}:
@@ -54,6 +56,10 @@ def scan_media(
         raise ValueError("timeout_seconds must be between 1 and 90.")
     if not 1 <= max_bytes <= 50 * 1024 * 1024:
         raise ValueError("max_bytes must be between 1 byte and 50 MiB.")
+    if not 1 <= max_frame_bytes <= 8 * 1024 * 1024:
+        raise ValueError("max_frame_bytes must be between 1 byte and 8 MiB.")
+    if not max_frame_bytes <= max_total_frame_bytes <= 64 * 1024 * 1024:
+        raise ValueError("max_total_frame_bytes must be between max_frame_bytes and 64 MiB.")
     if classifier is None:
         return {
             "status": "blocked_unavailable", "allowed": False,
@@ -90,9 +96,14 @@ def scan_media(
         if not frame_paths or len(frame_paths) > max_frames:
             raise MediaModerationError("Frame extraction failed or exceeded limits.")
         scores: list[float] = []
+        total_frame_bytes = 0
         for frame in frame_paths:
             if not frame.is_file() or frame.stat().st_size <= 0:
                 raise MediaModerationError("Extracted frame is invalid.")
+            frame_size = frame.stat().st_size
+            total_frame_bytes += frame_size
+            if frame_size > max_frame_bytes or total_frame_bytes > max_total_frame_bytes:
+                raise MediaModerationError("Extracted frames exceeded the moderation memory budget.")
             try:
                 score = float(classifier.predict_unsafe_score(frame))
             except Exception as exc:
