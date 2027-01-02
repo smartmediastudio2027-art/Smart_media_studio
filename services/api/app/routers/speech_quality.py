@@ -37,7 +37,7 @@ async def transcribe_speech_asset(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    """Transcribe only an audio asset owned by the authenticated user."""
+    """Transcribe an approved audio or video asset owned by the authenticated user."""
     # ASR creates a text derivative of user media. Keep this transformation
     # fail-closed until media moderation can screen the source and its output.
     if not content_safety.NON_TEXT_MODERATION_READY:
@@ -49,15 +49,17 @@ async def transcribe_speech_asset(
         MediaAsset.id == asset_id, MediaAsset.owner_id == user.id
     ))
     if asset is None:
-        raise HTTPException(status_code=404, detail="فایل صوتی پیدا نشد.")
-    if not asset.mime_type.startswith("audio/"):
-        raise HTTPException(status_code=415, detail="فقط فایل صوتی قابل تبدیل به متن است.")
+        raise HTTPException(status_code=404, detail="فایل رسانه پیدا نشد.")
+    if asset.safety_status != "approved":
+        raise HTTPException(status_code=423, detail="فایل صوتی تا تأیید بررسی ایمنی در قرنطینه است.")
+    if not (asset.mime_type.startswith("audio/") or asset.mime_type.startswith("video/")):
+        raise HTTPException(status_code=415, detail="فقط فایل صوتی یا ویدئویی قابل تبدیل به متن است.")
     # Local ASR is CPU-intensive; fail closed if Redis cannot enforce this limit.
-    enforce_rate_limit(request, "persian-asr", user.id, 3, 60)
+    enforce_rate_limit(request, "persian-asr", user.id, 3, 600)
     root = Path(settings.media_storage_path).resolve()
     path = (root / asset.stored_filename).resolve()
     if path.parent != root or not path.is_file():
-        raise HTTPException(status_code=404, detail="محتوای فایل صوتی در دسترس نیست.")
+        raise HTTPException(status_code=404, detail="محتوای فایل رسانه در دسترس نیست.")
     try:
         result = await transcribe_persian_audio(path, settings)
         report = evaluate_persian_speech(PersianSpeechInput(

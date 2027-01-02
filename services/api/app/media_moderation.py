@@ -6,8 +6,10 @@ returns a score in [0, 1]. Missing/failed classifiers never produce an allow.
 from __future__ import annotations
 
 import math
+import re
 import subprocess
 import tempfile
+from numbers import Real
 from pathlib import Path
 from typing import Protocol
 
@@ -37,6 +39,8 @@ def scan_media(
     max_frames: int = 120,
     max_duration_seconds: int = 600,
     timeout_seconds: int = 90,
+    max_frame_bytes: int = 8 * 1024 * 1024,
+    max_total_frame_bytes: int = 64 * 1024 * 1024,
 ) -> dict:
     """Scan an image or bounded video sample; fail closed without a classifier."""
     if modality not in {"image", "video"}:
@@ -54,6 +58,10 @@ def scan_media(
         raise ValueError("timeout_seconds must be between 1 and 90.")
     if not 1 <= max_bytes <= 50 * 1024 * 1024:
         raise ValueError("max_bytes must be between 1 byte and 50 MiB.")
+    if not 1 <= max_frame_bytes <= 8 * 1024 * 1024:
+        raise ValueError("max_frame_bytes must be between 1 byte and 8 MiB.")
+    if not max_frame_bytes <= max_total_frame_bytes <= 64 * 1024 * 1024:
+        raise ValueError("max_total_frame_bytes must be between max_frame_bytes and 64 MiB.")
     if classifier is None:
         return {
             "status": "blocked_unavailable", "allowed": False,
@@ -90,13 +98,23 @@ def scan_media(
         if not frame_paths or len(frame_paths) > max_frames:
             raise MediaModerationError("Frame extraction failed or exceeded limits.")
         scores: list[float] = []
+        total_frame_bytes = 0
         for frame in frame_paths:
             if not frame.is_file() or frame.stat().st_size <= 0:
                 raise MediaModerationError("Extracted frame is invalid.")
+            frame_size = frame.stat().st_size
+            total_frame_bytes += frame_size
+            if frame_size > max_frame_bytes or total_frame_bytes > max_total_frame_bytes:
+                raise MediaModerationError("Extracted frames exceeded the moderation memory budget.")
             try:
-                score = float(classifier.predict_unsafe_score(frame))
+                raw_score = classifier.predict_unsafe_score(frame)
             except Exception as exc:
                 raise MediaModerationError("Media safety model did not return a valid result.") from exc
+            # Do not coerce strings or booleans into moderation probabilities.
+            # A malformed adapter response must never become an allow decision.
+            if isinstance(raw_score, bool) or not isinstance(raw_score, Real):
+                raise MediaModerationError("Media safety score is not a numeric probability.")
+            score = float(raw_score)
             if not math.isfinite(score) or not 0.0 <= score <= 1.0:
                 raise MediaModerationError("Media safety score is outside the valid range.")
             scores.append(score)
@@ -119,6 +137,6 @@ def scan_media(
         ],
     }
     model_fingerprint = getattr(classifier, "model_sha256", None)
-    if isinstance(model_fingerprint, str) and len(model_fingerprint) == 64:
+    if isinstance(model_fingerprint, str) and re.fullmatch(r"[0-9a-f]{64}", model_fingerprint):
         result["model_sha256"] = model_fingerprint
     return result

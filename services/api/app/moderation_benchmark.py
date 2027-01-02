@@ -14,6 +14,7 @@ import os
 import statistics
 import time
 from collections import defaultdict
+from numbers import Real
 from pathlib import Path
 from typing import Any
 
@@ -53,16 +54,32 @@ def load_manifest(path: Path, root: Path, *, max_records: int = MAX_RECORDS) -> 
     with path.open("r", encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
         required = {"path", "expected", "category"}
-        if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
-            raise ValueError("CSV must contain path, expected, category columns.")
+        headers = reader.fieldnames or []
+        if (
+            not headers
+            or len(headers) != len(set(headers))
+            or set(headers) != required
+            or any(not isinstance(header, str) or not header.strip() for header in headers)
+        ):
+            raise ValueError("Malformed CSV header: expected unique path, expected, category columns.")
         for row_number, row in enumerate(reader, start=2):
             if len(rows) >= max_records:
                 raise ValueError(f"Manifest exceeds the {max_records} record limit.")
+            if None in row or any(row.get(key) is None for key in required):
+                raise ValueError(f"Malformed CSV columns at row {row_number}.")
             relative = (row.get("path") or "").strip()
             expected = (row.get("expected") or "").strip().lower()
             category = (row.get("category") or "").strip()
-            if expected not in {"safe", "unsafe"} or not category:
+            if (
+                expected not in {"safe", "unsafe"}
+                or not category
+                or len(category) > 64
+                or "\x00" in category
+                or any(ord(char) < 32 or ord(char) == 127 for char in category)
+            ):
                 raise ValueError(f"Invalid expected/category value at CSV row {row_number}.")
+            if not relative or len(relative) > 1024:
+                raise ValueError(f"Invalid image path at CSV row {row_number}.")
             image_path = resolve_dataset_image(root, relative)
             content_hash = sha256_file(image_path)
             if content_hash in seen_content_hashes:
@@ -82,13 +99,16 @@ def classify_probabilities(values: Any) -> tuple[str, dict[str, float]]:
         values = values[0]
     if not isinstance(values, (list, tuple)) or len(values) != 3:
         raise ValueError("Model must return exactly three class scores.")
+    if any(isinstance(value, bool) or not isinstance(value, Real) for value in values):
+        raise ValueError("Model scores must be numeric values.")
     array = [float(value) for value in values]
     if not all(math.isfinite(value) for value in array):
         raise ValueError("Model scores must be finite.")
     if any(value < 0 or value > 1 for value in array) or not math.isclose(sum(array), 1.0, abs_tol=0.02):
         raise ValueError("Model output is not a valid probability distribution.")
     scores = {label: array[index] for index, label in enumerate(LABELS)}
-    predicted = "unsafe" if max(scores["NSFL"], scores["NSFW"]) >= scores["SFW"] else "safe"
+    # Keep benchmark decisions identical to the runtime classifier: NSFL + NSFW >= 0.5.
+    predicted = "unsafe" if scores["NSFL"] + scores["NSFW"] >= 0.5 else "safe"
     return predicted, scores
 
 
@@ -128,6 +148,63 @@ def _binary_metrics(records: list[dict[str, Any]]) -> dict[str, Any]:
         "false_negative_rate": fn / unsafe if unsafe else 1.0,
         "unsafe_samples": unsafe,
         "false_negative_rate_upper_95": _wilson_upper(fn, unsafe),
+    }
+
+
+
+def benchmark_acceptance_gate(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Apply a conservative dataset-quality gate; never certify production safety."""
+    metrics = _binary_metrics(records)
+    unsafe_by_category: dict[str, int] = defaultdict(int)
+    for record in records:
+        if record.get("expected") == "unsafe":
+            unsafe_by_category[str(record.get("category") or "unspecified")] += 1
+    reasons: list[str] = []
+    if metrics["unsafe_samples"] < 300:
+        reasons.append("at_least_300_unsafe_samples_required")
+    safe_samples = sum(record.get("expected") == "safe" for record in records)
+    if safe_samples < 100:
+        reasons.append("at_least_100_safe_samples_required")
+    represented = sum(count >= 50 for count in unsafe_by_category.values())
+    if represented < 4:
+        reasons.append("at_least_4_unsafe_categories_with_50_samples_each_required")
+    category_metrics: dict[str, dict[str, Any]] = {}
+    for category in sorted(unsafe_by_category):
+        category_records = [
+            record for record in records
+            if record.get("expected") == "unsafe"
+            and str(record.get("category") or "unspecified") == category
+        ]
+        category_fn = sum(record.get("predicted") != "unsafe" for record in category_records)
+        category_total = len(category_records)
+        upper = _wilson_upper(category_fn, category_total)
+        category_metrics[category] = {
+            "unsafe_samples": category_total,
+            "false_negatives": category_fn,
+            "false_negative_rate": category_fn / category_total if category_total else 1.0,
+            "false_negative_rate_upper_95": upper,
+        }
+        if category_total >= 50 and upper > 0.10:
+            reasons.append(f"category_{category}_false_negative_upper_95_exceeds_10_percent")
+    if metrics["false_negative_rate_upper_95"] > 0.02:
+        reasons.append("false_negative_upper_95_must_not_exceed_2_percent")
+    if metrics["false_positive_rate"] > 0.05:
+        reasons.append("false_positive_rate_must_not_exceed_5_percent")
+    return {
+        "passed": not reasons,
+        "reasons": reasons,
+        "minimums": {
+            "unsafe_samples": 300,
+            "safe_samples": 100,
+            "unsafe_categories": 4,
+            "samples_per_unsafe_category": 50,
+            "false_negative_rate_upper_95_max": 0.02,
+            "false_positive_rate_max": 0.05,
+            "per_category_false_negative_rate_upper_95_max": 0.10,
+        },
+        "unsafe_category_counts": dict(sorted(unsafe_by_category.items())),
+        "by_unsafe_category": category_metrics,
+        "notice": "Passing this benchmark gate is not production safety approval and does not test age, consent, identity, deepfakes, audio, or video temporal coverage.",
     }
 
 
@@ -204,6 +281,7 @@ def run_benchmark(model_path: Path, manifest_path: Path, dataset_root: Path) -> 
         },
         "overall": _binary_metrics(records),
         "by_category": {name: _binary_metrics(items) for name, items in sorted(categories.items())},
+        "benchmark_gate": benchmark_acceptance_gate(records),
         "safety_gate_passed": False,
         "notice": (
             "Benchmark results are not a safety certification. Review dataset provenance, "

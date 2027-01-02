@@ -83,6 +83,10 @@ def test_project_is_not_visible_to_another_user(client):
 
 def test_media_upload_download_and_owner_isolation(client, monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    monkeypatch.setattr(
+        "app.routers.media.scan_file",
+        lambda *args, **kwargs: {"status": "clean", "scanner": "clamav", "infected": False},
+    )
     token = register_and_login(client, "media-owner@example.com")
     headers = {"Authorization": f"Bearer {token}"}
     uploaded = client.post(
@@ -99,10 +103,11 @@ def test_media_upload_download_and_owner_isolation(client, monkeypatch, tmp_path
     assert listed.status_code == 200
     assert len(listed.json()) == 1
 
+    assert asset["safety_status"] == "quarantined"
+    assert asset["malware_scan_status"] == "clean"
+    assert asset["malware_scan_result"] == "clamav:clean"
     downloaded = client.get(f"/api/v1/media/{asset['id']}/download", headers=headers)
-    assert downloaded.status_code == 200
-    assert downloaded.content == b"\x89PNG\r\n\x1a\nfake-image-data"
-    assert downloaded.headers["content-disposition"].startswith("attachment")
+    assert downloaded.status_code == 423
 
     other_token = register_and_login(client, "media-other@example.com")
     other_headers = {"Authorization": f"Bearer {other_token}"}
@@ -250,11 +255,7 @@ def test_video_preview_is_inline_and_owner_scoped(client, monkeypatch, tmp_path)
     asset_id = uploaded.json()["id"]
 
     preview = client.get(f"/api/v1/media/{asset_id}/preview", headers=headers)
-    assert preview.status_code == 200
-    assert preview.content == payload
-    assert preview.headers["content-type"].startswith("video/mp4")
-    assert preview.headers["content-disposition"].startswith("inline")
-    assert preview.headers["cache-control"] == "private, no-store"
+    assert preview.status_code == 423
 
     other_token = register_and_login(client, "video-other@example.com")
     forbidden = client.get(
@@ -278,7 +279,7 @@ def test_video_preview_rejects_non_video_assets(client, monkeypatch, tmp_path):
         f"/api/v1/media/{uploaded.json()['id']}/preview",
         headers={"Authorization": f"Bearer {token}"},
     )
-    assert response.status_code == 415
+    assert response.status_code == 423
 
 
 def test_burn_subtitles_creates_private_mp4_for_owner(client, monkeypatch, tmp_path):
@@ -320,25 +321,10 @@ def test_burn_subtitles_creates_private_mp4_for_owner(client, monkeypatch, tmp_p
         headers=headers,
         json={"cues": [{"start_seconds": 0, "end_seconds": 2, "text": "سلام"}]},
     )
-    assert response.status_code == 201
-    output = response.json()
-    assert output["filename"] == "source.subtitled.mp4"
-    assert output["mime_type"] == "video/mp4"
-    assert output["size_bytes"] == len(b"rendered-mp4")
-
-    downloaded = client.get(
-        f"/api/v1/media/{output['id']}/download",
-        headers=headers,
-    )
-    assert downloaded.status_code == 200
-    assert downloaded.content == b"rendered-mp4"
-
-    other_token = register_and_login(client, "burn-other@example.com")
-    hidden = client.get(
-        f"/api/v1/media/{output['id']}/download",
-        headers={"Authorization": f"Bearer {other_token}"},
-    )
-    assert hidden.status_code == 404
+    assert response.status_code == 423
+    assert response.json()["detail"]
+    # Quarantined source media cannot be processed; no output asset is created.
+    assert len(list(tmp_path.iterdir())) == 1
 
 
 def test_burn_subtitles_rejects_cues_outside_video_duration(client, monkeypatch, tmp_path):
@@ -366,7 +352,7 @@ def test_burn_subtitles_rejects_cues_outside_video_duration(client, monkeypatch,
         headers=headers,
         json={"cues": [{"start_seconds": 2, "end_seconds": 4, "text": "too late"}]},
     )
-    assert response.status_code == 422
+    assert response.status_code == 423
     assert len(list(tmp_path.iterdir())) == 1  # Only the original uploaded asset remains.
 
 
@@ -401,7 +387,7 @@ def test_burn_subtitles_rejects_undecodable_output_even_when_metadata_matches(cl
         headers=headers,
         json={"cues": [{"start_seconds": 0, "end_seconds": 2, "text": "سلام"}]},
     )
-    assert response.status_code == 422
+    assert response.status_code == 423
     assert len(list(tmp_path.iterdir())) == 1
 
 
@@ -438,9 +424,9 @@ def test_burn_subtitles_rejects_malformed_rendered_output(client, monkeypatch, t
         headers=headers,
         json={"cues": [{"start_seconds": 0, "end_seconds": 2, "text": "سلام"}]},
     )
-    assert response.status_code == 422
-    assert probe_calls == 2
-    assert len(list(tmp_path.iterdir())) == 1  # The failed render was removed.
+    assert response.status_code == 423
+    assert probe_calls == 0  # Quarantine gate runs before media probing.
+    assert len(list(tmp_path.iterdir())) == 1  # Only the quarantined source remains.
 
 
 
@@ -572,3 +558,50 @@ def test_video_subtitle_render_fails_closed_without_media_moderation(client, mon
     )
     assert response.status_code == 503
     assert "کنترل ایمنی رسانه" in response.json()["detail"]
+
+
+def test_infected_upload_is_recorded_but_remains_quarantined(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+    monkeypatch.setattr(
+        "app.routers.media.scan_file",
+        lambda *args, **kwargs: {"status": "infected", "scanner": "clamav", "infected": True},
+    )
+    token = register_and_login(client, "media-infected@example.com")
+    uploaded = client.post(
+        "/api/v1/media",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("infected.png", bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"fake", "image/png")},
+    )
+    assert uploaded.status_code == 201
+    asset = uploaded.json()
+    assert asset["malware_scan_status"] == "infected"
+    assert asset["safety_status"] == "quarantined"
+    assert client.get(
+        f"/api/v1/media/{asset['id']}/download",
+        headers={"Authorization": f"Bearer {token}"},
+    ).status_code == 423
+
+
+def test_unavailable_malware_scanner_fails_closed_and_keeps_quarantine(client, monkeypatch, tmp_path):
+    from app.malware_scan import MalwareScanError
+
+    monkeypatch.setattr(settings, "media_storage_path", str(tmp_path))
+
+    def unavailable(*args, **kwargs):
+        raise MalwareScanError("scanner unavailable")
+
+    monkeypatch.setattr("app.routers.media.scan_file", unavailable)
+    token = register_and_login(client, "media-scan-error@example.com")
+    uploaded = client.post(
+        "/api/v1/media",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("unknown.png", bytes([137, 80, 78, 71, 13, 10, 26, 10]) + b"data", "image/png")},
+    )
+    assert uploaded.status_code == 201
+    asset = uploaded.json()
+    assert asset["malware_scan_status"] == "error"
+    assert asset["safety_status"] == "quarantined"
+    assert client.get(
+        f"/api/v1/media/{asset['id']}/preview",
+        headers={"Authorization": f"Bearer {token}"},
+    ).status_code == 423

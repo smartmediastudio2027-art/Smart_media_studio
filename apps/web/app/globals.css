@@ -578,3 +578,87 @@ footer{margin-top:38px;padding-top:20px}
 .provider-metrics-inline-error{color:#f0cb8c}
 @media(max-width:760px){.provider-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.provider-metrics-head{align-items:flex-start;flex-direction:column}.provider-metric-grid{gap:7px}}
+
+.generation-output-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
+.generation-output-actions a{color:var(--accent);font-size:13px;text-decoration:none}
+.generation-output-preview{max-height:420px;overflow:auto;margin:14px 0 0;padding:18px;border:1px solid var(--line);border-radius:13px;background:#080e1b;color:var(--text);font:13px/2 Tahoma,Arial,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;text-align:start}
+
+.generation-output-editor{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2)}
+.generation-output-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.generation-output-toolbar>div{display:flex;gap:8px;flex-wrap:wrap}
+.generation-output-preview{display:block;width:100%;min-height:220px;max-height:520px;overflow:auto;margin:0;padding:16px;border:1px solid var(--line);border-radius:10px;background:#080e1b;color:var(--text);font:13px/2 Tahoma,Arial,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;text-align:start;resize:vertical}
+.generation-output-preview:focus{outline:1px solid var(--accent);border-color:var(--accent)}
+@media(max-width:520px){.generation-output-toolbar{align-items:flex-start;flex-direction:column}.generation-output-toolbar>div{width:100%}.generation-output-toolbar button{flex:1}}
+
+.generation-template-picker{display:grid;gap:9px;margin:4px 0 14px}
+.generation-template-picker>label{font-size:13px;font-weight:650;color:var(--muted)}
+.generation-template-picker>div{display:flex;gap:8px;flex-wrap:wrap}
+.generation-template-picker .secondary-button{font-size:12px;min-height:38px}
+@media(max-width:520px){.generation-template-picker>div{display:grid;grid-template-columns:1fr 1fr}.generation-template-picker .secondary-button{width:100%;white-space:normal}}
+
+.generation-job-history{margin-top:22px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2)}
+.generation-job-history h3{margin:0 0 12px;font-size:15px}
+.generation-job-history ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.generation-job-history li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.generation-job-history li>div{display:grid;gap:4px;min-width:0}
+.generation-job-history li strong{font-size:12px}
+.generation-job-history li span{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:520px}
+@media(max-width:520px){.generation-job-history li{align-items:flex-start}.generation-job-history li span{max-width:210px}.generation-job-history li button{flex-shrink:0}}
+
+.generation-history-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:520px){.generation-history-actions{display:grid;min-width:112px}.generation-history-actions button{width:100%;font-size:11px;padding-inline:8px}}
+
+
+.speech-trim-tools {
+  display: grid;
+  gap: 0.8rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line, #d8dce5);
+  border-radius: 14px;
+}
+.speech-trim-tools h4 { margin: 0; }
+.speech-trim-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+.speech-trim-fields label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+}
+.speech-trim-fields input {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 520px) {
+  .speech-trim-fields { grid-template-columns: 1fr; }
+}
+
+
+.speech-trim-sliders,
+.speech-trim-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.speech-trim-sliders label {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+.speech-trim-sliders input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--accent, #5367d5);
+}
+.speech-trim-actions button {
+  min-height: 40px;
+  white-space: normal;
+}
+@media (max-width: 520px) {
+  .speech-trim-sliders,
+  .speech-trim-actions { grid-template-columns: 1fr; }
+}

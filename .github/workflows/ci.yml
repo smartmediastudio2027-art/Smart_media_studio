@@ -1,7 +1,7 @@
 name: quality-checks
 on:
   push:
-    branches: [main]
+    branches: [main, security/media-quarantine]
   pull_request:
     branches: [main]
 permissions:
@@ -43,7 +43,7 @@ jobs:
       - run: alembic upgrade head
       - run: pytest
       - name: Syntax-check local benchmarks
-        run: python -m py_compile app/moderation_benchmark.py app/onnx_image_classifier.py app/media_moderation.py app/content_safety.py app/routers/capabilities.py ../../scripts/benchmark_ollama_persian.py
+        run: python -m py_compile app/moderation_benchmark.py app/onnx_image_classifier.py app/media_moderation.py app/moderation_runtime.py app/malware_scan.py app/content_safety.py app/routers/capabilities.py app/worker.py ../../scripts/benchmark_ollama_persian.py
   web:
     runs-on: ubuntu-latest
     defaults:

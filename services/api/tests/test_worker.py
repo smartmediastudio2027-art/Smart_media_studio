@@ -352,3 +352,213 @@ def test_generated_text_quality_gate_rejects_empty_controls_and_non_persian_fa()
     assert validate_generated_text("متن فارسی\x00ناامن", "fa")["passed"] is False
     assert validate_generated_text("سلام، متن فارسی", "fa")["passed"] is True
     assert validate_generated_text("Hello world", "en")["passed"] is True
+
+
+
+def test_worker_blocks_obfuscated_explicit_sexual_output_before_persisting(client, monkeypatch, tmp_path):
+    from app import worker
+    from app.models import GenerationJob
+    from app.providers.base import GenerationResult, ProviderDescriptor
+    from app.providers.registry import ProviderRegistry
+    from conftest import TestingSession
+
+    token = register_and_login(client, "worker-output-safety@example.com")
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Idempotency-Key": "worker-output-safety-0001",
+    }
+    project = client.post(
+        "/api/v1/projects", headers=headers, json={"name": "آزمون ایمنی خروجی"}
+    ).json()
+    response = client.post(
+        "/api/v1/generation-jobs",
+        headers=headers,
+        json={
+            "project_id": project["id"],
+            "modality": "text",
+            "prompt": "یک متن آموزشی عمومی تولید کن",
+            "language": "fa",
+        },
+    )
+    assert response.status_code == 202
+    job_id = response.json()["id"]
+
+    class FakeProvider:
+        descriptor = ProviderDescriptor(
+            provider_id="test-local-output-safety",
+            display_name="Test local output safety",
+            modalities=("text",),
+            supported_languages=("fa",),
+            pricing_model="free",
+            commercial_use_verified=True,
+            enabled=True,
+            tier="primary",
+        )
+
+    class FakeOrchestrator:
+        async def submit(self, request, **kwargs):
+            return GenerationResult(
+                provider_id="test-local-output-safety",
+                provider_job_id="unsafe-output-1",
+                status="succeeded",
+                output_text="پــــورن",
+                cost_microusd=0,
+                usage_quantity=4,
+                usage_unit="tokens",
+            )
+
+    registry = ProviderRegistry()
+    registry.register(FakeProvider())
+    monkeypatch.setattr(worker, "provider_registry", registry)
+    monkeypatch.setattr(worker, "orchestrator", FakeOrchestrator())
+    monkeypatch.setattr(worker, "SessionLocal", TestingSession)
+    monkeypatch.setattr(worker.settings, "media_storage_path", str(tmp_path))
+
+    assert asyncio.run(worker.process_one_job()) is True
+
+    db = TestingSession()
+    try:
+        job = db.get(GenerationJob, job_id)
+        assert job is not None
+        assert job.status == "failed"
+        assert job.output_asset_id is None
+        assert "سیاست ایمنی" in (job.last_error or "")
+        assert list(tmp_path.iterdir()) == []
+    finally:
+        db.close()
+
+
+def test_worker_removes_generated_file_when_final_database_commit_fails(
+    client, monkeypatch, tmp_path
+):
+    from sqlalchemy.orm import Session
+    from app import worker
+    from app.models import GenerationJob, MediaAsset
+    from app.providers.base import GenerationResult, ProviderDescriptor
+    from app.providers.registry import ProviderRegistry
+    from conftest import TestingSession
+
+    token = register_and_login(client, "worker-commit-cleanup@example.com")
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Idempotency-Key": "worker-commit-cleanup-0001",
+    }
+    project = client.post(
+        "/api/v1/projects", headers=headers, json={"name": "آزمون ثبت خروجی"}
+    ).json()
+    response = client.post(
+        "/api/v1/generation-jobs",
+        headers=headers,
+        json={
+            "project_id": project["id"],
+            "modality": "text",
+            "prompt": "یک متن آموزشی کوتاه و روشن تولید کن",
+            "language": "fa",
+        },
+    )
+    assert response.status_code == 202
+    job_id = response.json()["id"]
+
+    class FakeProvider:
+        descriptor = ProviderDescriptor(
+            provider_id="test-local-commit-cleanup",
+            display_name="Test local commit cleanup",
+            modalities=("text",),
+            supported_languages=("fa",),
+            pricing_model="free",
+            commercial_use_verified=True,
+            enabled=True,
+            tier="primary",
+        )
+
+    class FakeOrchestrator:
+        async def submit(self, request, **kwargs):
+            return GenerationResult(
+                provider_id="test-local-commit-cleanup",
+                provider_job_id="commit-cleanup-1",
+                status="succeeded",
+                output_text="سلام، این یک متن آموزشی معتبر برای آزمون تولید متن است.",
+                cost_microusd=0,
+                usage_quantity=8,
+                usage_unit="tokens",
+            )
+
+    registry = ProviderRegistry()
+    registry.register(FakeProvider())
+    monkeypatch.setattr(worker, "provider_registry", registry)
+    monkeypatch.setattr(worker, "orchestrator", FakeOrchestrator())
+    monkeypatch.setattr(worker, "SessionLocal", TestingSession)
+    monkeypatch.setattr(worker.settings, "media_storage_path", str(tmp_path))
+
+    original_commit = Session.commit
+
+    def fail_asset_commit(self):
+        if any(isinstance(item, MediaAsset) for item in self.identity_map.values()):
+            raise RuntimeError("simulated generated asset commit failure")
+        return original_commit(self)
+
+    monkeypatch.setattr(Session, "commit", fail_asset_commit)
+    with pytest.raises(RuntimeError, match="generated asset commit failure"):
+        asyncio.run(worker.process_one_job())
+
+    assert list(tmp_path.iterdir()) == []
+    db = TestingSession()
+    try:
+        assert db.query(MediaAsset).count() == 0
+        job = db.get(GenerationJob, job_id)
+        assert job is not None
+        assert job.status == "running"
+        assert job.output_asset_id is None
+    finally:
+        db.close()
+
+
+def test_worker_rejects_symlinked_media_storage_root(client, monkeypatch, tmp_path):
+    from app import worker
+    from conftest import TestingSession
+    from app.models import User
+
+    token = register_and_login(client, "worker-symlink-root@example.com")
+    monkeypatch.setattr(worker.settings, "media_storage_path", str(tmp_path / "linked"))
+    (tmp_path / "real").mkdir()
+    (tmp_path / "linked").symlink_to(tmp_path / "real", target_is_directory=True)
+    db = TestingSession()
+    try:
+        user = db.query(User).filter_by(email="worker-symlink-root@example.com").one()
+        import pytest
+        with pytest.raises(ValueError, match="symlinks"):
+            worker._persist_text_output(db, user.id, "job-symlink", "سلام، خروجی امن")
+        assert list((tmp_path / "real").iterdir()) == []
+    finally:
+        db.close()
+
+
+def test_worker_does_not_follow_preexisting_temporary_output_symlink(
+    client, monkeypatch, tmp_path
+):
+    from types import SimpleNamespace
+    from app import worker
+    from app.models import User
+    from conftest import TestingSession
+    import pytest
+
+    token = register_and_login(client, "worker-temp-link@example.com")
+    monkeypatch.setattr(worker.settings, "media_storage_path", str(tmp_path / "storage"))
+    storage = tmp_path / "storage"
+    storage.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_text("keep this file", encoding="utf-8")
+    monkeypatch.setattr(worker, "uuid4", lambda: SimpleNamespace(hex="fixed-output-name"))
+    (storage / ".fixed-output-name.txt.part").symlink_to(outside)
+
+    db = TestingSession()
+    try:
+        user = db.query(User).filter_by(email="worker-temp-link@example.com").one()
+        with pytest.raises(FileExistsError):
+            worker._persist_text_output(
+                db, user.id, "job-temp-link", "متن خروجی آزمایشی معتبر"
+            )
+        assert outside.read_text(encoding="utf-8") == "keep this file"
+        assert not (storage / "fixed-output-name.txt").exists()
+    finally:
+        db.close()

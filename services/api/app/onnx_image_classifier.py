@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+from numbers import Real
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,8 @@ def unsafe_probability(values: Any) -> float:
         values = values[0]
     if not isinstance(values, (list, tuple)) or len(values) != 3:
         raise ValueError("Expected exactly three class probabilities.")
+    if any(isinstance(value, bool) or not isinstance(value, Real) for value in values):
+        raise ValueError("Class probabilities must be numeric values.")
     scores = [float(value) for value in values]
     if not all(math.isfinite(value) and 0.0 <= value <= 1.0 for value in scores):
         raise ValueError("Class probabilities must be finite values in [0, 1].")
@@ -79,7 +82,10 @@ class OnnxImageClassifier:
             raise ValueError("Expected ONNX input shape [1, 3, 224, 224].")
         if len(outputs) != 1 or len(outputs[0].shape) != 2:
             raise ValueError("Expected one ONNX output shaped [batch, 3].")
-        if isinstance(outputs[0].shape[-1], int) and outputs[0].shape[-1] != 3:
+        output_batch, output_classes = outputs[0].shape
+        if isinstance(output_batch, int) and output_batch != 1:
+            raise ValueError("Expected ONNX output batch dimension 1.")
+        if isinstance(output_classes, int) and output_classes != 3:
             raise ValueError("Expected three ONNX output classes.")
         self.output_name = outputs[0].name
 

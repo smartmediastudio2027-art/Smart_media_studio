@@ -72,6 +72,19 @@ services:
       retries: 10
       start_period: 30s
     restart: unless-stopped
+  # Model download is an explicit, separate operation. Merely starting the
+  # local-ai profile never downloads weights or incurs an implicit transfer.
+  ollama-model-setup:
+    image: ollama/ollama:latest
+    profiles: ["local-ai"]
+    entrypoint: ["ollama"]
+    command: ["pull", "${OLLAMA_MODEL:-qwen2.5:1.5b}"]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
   web:
     build: { context: ./apps/web }
     environment:

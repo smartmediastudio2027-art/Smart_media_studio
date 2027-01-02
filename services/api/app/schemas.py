@@ -61,6 +61,7 @@ class GenerationJobPublic(BaseModel):
     id: str
     project_id: str
     modality: Literal["text", "image", "audio", "video"]
+    prompt: str
     language: SupportedLanguage
     output_format: str | None
     status: Literal["queued", "running", "succeeded", "failed"]
