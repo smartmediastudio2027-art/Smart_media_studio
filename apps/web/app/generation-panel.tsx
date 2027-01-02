@@ -138,7 +138,7 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
     return () => { active = false; clearInterval(interval); };
   }, []);
 
-  function useTemplate(templatePrompt: string) {
+  function applyTemplate(templatePrompt: string) {
     setPrompt(templatePrompt);
     setMessage("");
   }
@@ -279,7 +279,7 @@ export default function GenerationPanel({ locale, projects }: { locale: Locale; 
           {Object.entries(LOCALES).map(([code, item]) => <option key={code} value={code}>{item.label}</option>)}
         </select>
       </label>
-      <div className="generation-template-picker"><label>{labels.templateLabel}</label><div>{labels.templates.map((template, index) => <button key={index} type="button" className="secondary-button" disabled={busy} onClick={() => useTemplate(template.prompt)}>{template.label}</button>)}</div></div>
+      <div className="generation-template-picker"><label>{labels.templateLabel}</label><div>{labels.templates.map((template, index) => <button key={index} type="button" className="secondary-button" disabled={busy} onClick={() => applyTemplate(template.prompt)}>{template.label}</button>)}</div></div>
       <label>{labels.prompt}
         <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={10000} rows={5} required disabled={busy} placeholder={labels.placeholder} />
       </label>
